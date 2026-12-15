@@ -23,6 +23,7 @@ export interface Project {
   actual_start_date: string | null;
   actual_end_date: string | null;
   approved_budget: number | null;
+  approved_quote_id?: string | null;
   status: ProjectStatus;
   notes: string | null;
   created_at: string;

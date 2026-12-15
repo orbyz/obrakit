@@ -19,6 +19,26 @@ export async function listBusinessQuotes(page: number, pageSize: number) {
   return { error: Boolean(error), quotes: data ?? [], count: count ?? 0 };
 }
 
+export async function getApprovedQuoteSummary(quoteId: string, tenantId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("quotes")
+    .select("id, title, accepted_at, subtotal, discount_amount, total")
+    .eq("tenant_id", tenantId)
+    .eq("id", quoteId)
+    .eq("status", "accepted")
+    .maybeSingle();
+
+  if (error || !data) return null;
+
+  return {
+    id: data.id as string,
+    title: data.title as string,
+    acceptedAt: data.accepted_at as string | null,
+    baseAmount: Number(data.subtotal) - Number(data.discount_amount),
+    total: Number(data.total),
+  };
+}
+
 export async function getQuoteRecord(quoteId: string, leadId?: string) {
   const uuid = z.string().uuid();
   if (!uuid.safeParse(quoteId).success || (leadId !== undefined && !uuid.safeParse(leadId).success)) return null;

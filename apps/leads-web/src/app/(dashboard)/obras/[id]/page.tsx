@@ -7,6 +7,7 @@ import { getMaterials } from "@/app/actions/materials";
 import { getProjectDashboard } from "@/app/actions/project-dashboard";
 import { getGastosByProject } from "@/app/actions/gastos";
 
+import { ApprovedQuoteCard } from "@/components/projects/ApprovedQuoteCard";
 import { EmployeeAssignmentsCard } from "@/components/projects/EmployeeAssignmentsCard";
 import { MaterialConsumptionsCard } from "@/components/projects/MaterialConsumptionsCard";
 import { ProjectProfitabilityCard } from "@/components/projects/ProjectProfitabilityCard";
@@ -79,7 +80,7 @@ export default async function ProjectDetailPage({
 
         <Card className="space-y-2">
           <p className="text-sm text-muted">
-            Presupuesto
+            {project.approved_quote_id ? "Presupuesto de obra" : "Presupuesto"}
           </p>
 
           <p className="font-semibold">
@@ -120,6 +121,10 @@ export default async function ProjectDetailPage({
           />
         </Card>
       </div>
+
+      {project.approved_quote_id && (
+        <ApprovedQuoteCard quoteId={project.approved_quote_id} tenantId={project.tenant_id} />
+      )}
 
       {/* Rentabilidad */}
       <ProjectProfitabilityCard
