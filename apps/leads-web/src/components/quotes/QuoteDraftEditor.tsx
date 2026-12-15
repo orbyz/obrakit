@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 
 import { saveQuoteDraft } from "@/app/actions/quote-drafts";
 import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/forms/Alert";
 import { Input } from "@/components/ui/forms/Input";
 import { PageSection } from "@/components/ui/page-section/PageSection";
+import { toast } from "@/components/ui/toast/toast";
 import { emptyQuoteEstimate, formatQuoteAmount, previewDraftTotals, type DraftItem, type DraftQuote } from "@/lib/quote-draft";
 
 import { QuoteEstimateSection } from "./QuoteEstimateSection";
@@ -39,17 +39,11 @@ export function QuoteDraftEditor({
   const draftId = useRef(quoteId);
   const [draft, setDraft] = useState(saved?.draft ?? emptyDraft);
   const [revision, setRevision] = useState(saved?.revision ?? null);
-  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const totals = previewDraftTotals(draft);
 
-  function changeDraft(next: DraftQuote) {
-    setDraft(next);
-    setMessage(null);
-  }
-
   function changeItem(sectionId: string, itemId: string, patch: Partial<DraftItem>) {
-    changeDraft({
+    setDraft({
       ...draft,
       sections: draft.sections.map((section) => section.id === sectionId
         ? { ...section, items: section.items.map((item) => item.id === itemId ? { ...item, ...patch } : item) }
@@ -61,21 +55,20 @@ export function QuoteDraftEditor({
     event.preventDefault();
     draftId.current ??= crypto.randomUUID();
     const id = draftId.current;
-    setMessage(null);
 
     startTransition(async () => {
       try {
         const result = await saveQuoteDraft(leadId, id, revision, draft);
         if ("error" in result) {
-          setMessage({ error: true, text: result.error });
+          toast.error(result.error);
           return;
         }
 
         setRevision(result.revision);
-        setMessage({ error: false, text: "Borrador guardado." });
+        toast.success(revision === null ? "Borrador guardado correctamente." : "Cambios guardados correctamente.");
         if (!quoteId) router.replace(`/leads/${leadId}/presupuestos/${id}`);
       } catch {
-        setMessage({ error: true, text: "Se interrumpió el guardado. Comprueba el borrador antes de volver a guardar." });
+        toast.error("Se interrumpió el guardado. Comprueba el borrador antes de volver a guardar.");
       }
     });
   }
@@ -85,7 +78,7 @@ export function QuoteDraftEditor({
       <fieldset disabled={pending} className="space-y-5">
         <PageSection title="Datos del presupuesto">
           <Field label="Título">
-            <Input required maxLength={200} value={draft.title} onChange={(event) => changeDraft({ ...draft, title: event.target.value })} />
+            <Input required maxLength={200} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
           </Field>
         </PageSection>
 
@@ -94,13 +87,13 @@ export function QuoteDraftEditor({
             key={section.id}
             title={section.title.trim() || "Tipo de trabajo"}
             actions={
-              <Button variant="outline" size="sm" onClick={() => changeDraft({ ...draft, sections: draft.sections.filter(({ id }) => id !== section.id) })}>
+              <Button variant="outline" size="sm" onClick={() => setDraft({ ...draft, sections: draft.sections.filter(({ id }) => id !== section.id) })}>
                 Quitar tipo de trabajo
               </Button>
             }
           >
             <Field label="Nombre del tipo de trabajo">
-              <Input required maxLength={150} placeholder="Ej. Pintura" value={section.title} onChange={(event) => changeDraft({
+              <Input required maxLength={150} placeholder="Ej. Pintura" value={section.title} onChange={(event) => setDraft({
                 ...draft,
                 sections: draft.sections.map((entry) => entry.id === section.id ? { ...entry, title: event.target.value } : entry),
               })} />
@@ -120,7 +113,7 @@ export function QuoteDraftEditor({
                   <Field label="Precio unitario (€)">
                     <Input required inputMode="decimal" maxLength={13} value={item.unit_price} onChange={(event) => changeItem(section.id, item.id, { unit_price: event.target.value })} />
                   </Field>
-                  <Button variant="outline" onClick={() => changeDraft({
+                  <Button variant="outline" onClick={() => setDraft({
                     ...draft,
                     sections: draft.sections.map((entry) => entry.id === section.id
                       ? { ...entry, items: entry.items.filter(({ id }) => id !== item.id) }
@@ -132,7 +125,7 @@ export function QuoteDraftEditor({
               ))}
             </ul>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <Button variant="outline" size="sm" onClick={() => changeDraft({
+              <Button variant="outline" size="sm" onClick={() => setDraft({
                 ...draft,
                 sections: draft.sections.map((entry) => entry.id === section.id
                   ? { ...entry, items: [...entry.items, { id: crypto.randomUUID(), description: "", unit: "ud", quantity: "1", unit_price: "0" }] }
@@ -147,7 +140,7 @@ export function QuoteDraftEditor({
           </PageSection>
         ))}
 
-        <Button variant="outline" onClick={() => changeDraft({
+        <Button variant="outline" onClick={() => setDraft({
           ...draft, sections: [...draft.sections, { id: crypto.randomUUID(), title: "", items: [] }],
         })}>
           Añadir tipo de trabajo
@@ -156,10 +149,10 @@ export function QuoteDraftEditor({
         <PageSection title="Resumen">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Descuento (%)">
-              <Input required type="number" min="0" max="100" step="0.01" value={draft.discount_percent} onChange={(event) => changeDraft({ ...draft, discount_percent: event.target.value })} />
+              <Input required type="number" min="0" max="100" step="0.01" value={draft.discount_percent} onChange={(event) => setDraft({ ...draft, discount_percent: event.target.value })} />
             </Field>
             <Field label="Impuesto (%)">
-              <Input required type="number" min="0" max="100" step="0.01" value={draft.tax_percent} onChange={(event) => changeDraft({ ...draft, tax_percent: event.target.value })} />
+              <Input required type="number" min="0" max="100" step="0.01" value={draft.tax_percent} onChange={(event) => setDraft({ ...draft, tax_percent: event.target.value })} />
             </Field>
           </div>
           <dl className="mt-4 grid grid-cols-2 gap-2 text-sm text-text sm:grid-cols-4">
@@ -172,15 +165,10 @@ export function QuoteDraftEditor({
         <QuoteEstimateSection
           estimate={draft.estimate ?? emptyQuoteEstimate}
           netSales={totals.netSales}
-          onChange={(estimate) => changeDraft({ ...draft, estimate })}
+          onChange={(estimate) => setDraft({ ...draft, estimate })}
         />
       </fieldset>
 
-      {message && (
-        <div role={message.error ? "alert" : "status"}>
-          <Alert variant={message.error ? "error" : "success"}>{message.text}</Alert>
-        </div>
-      )}
       <div className="flex justify-end">
         <Button type="submit" disabled={pending}>{pending ? "Guardando…" : "Guardar borrador"}</Button>
       </div>
