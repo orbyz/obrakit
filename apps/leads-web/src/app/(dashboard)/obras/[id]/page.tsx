@@ -2,10 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { getAvailableEmployees } from "@/app/actions/employees";
-import { getMaterialConsumptions } from "@/app/actions/material-consumptions";
+
 import { getMaterials } from "@/app/actions/materials";
 import { getProjectDashboard } from "@/app/actions/project-dashboard";
-import { getGastosByProject } from "@/app/actions/gastos";
+
 
 import { ApprovedQuoteCard } from "@/components/projects/ApprovedQuoteCard";
 import { EmployeeAssignmentsCard } from "@/components/projects/EmployeeAssignmentsCard";
@@ -19,6 +19,7 @@ import { EditProjectDialog } from "@/components/projects/EditProjectDialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header/PageHeader";
+import { isProjectClosed } from "@/lib/constants/project-status";
 
 type PageProps = {
   params: Promise<{
@@ -37,17 +38,12 @@ export default async function ProjectDetailPage({
     notFound();
   }
 
-  const project = dashboard.project;
+  const { project, materialConsumptions, expenses } = dashboard;
 
-  if (!project) {
-    notFound();
-  }
-
-  const [employees, materials, consumptions, gastos] = await Promise.all([
-    getAvailableEmployees(),
+  const canAssignEmployees = !isProjectClosed(project.status);
+  const [employees, materials] = await Promise.all([
+    canAssignEmployees ? getAvailableEmployees(project.tenant_id) : [],
     getMaterials(),
-    getMaterialConsumptions(project.id),
-    getGastosByProject(project.id),
   ]);
 
   return (
@@ -193,20 +189,22 @@ export default async function ProjectDetailPage({
       {/* Empleados */}
       <EmployeeAssignmentsCard
         projectId={project.id}
+        tenantId={project.tenant_id}
         employees={employees}
+        canAssignEmployees={canAssignEmployees}
       />
 
       {/* Consumos de materiales */}
       <MaterialConsumptionsCard
         projectId={project.id}
         materials={materials}
-        consumptions={consumptions}
+        consumptions={materialConsumptions}
       />
 
       {/* Gastos */}
       <ProjectExpensesCard
         projectId={project.id}
-        initialGastos={gastos}
+        initialGastos={expenses}
       />
     </div>
   );

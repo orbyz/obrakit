@@ -38,6 +38,10 @@ export default async function DashboardPage() {
     getCurrentTenant(),
   ]);
 
+  const financialNote = dashboard.financial.hasUncalculatedLaborCost
+    ? "Provisional: hay costes laborales sin calcular."
+    : undefined;
+
   return (
     <div className="mx-auto max-w-7xl">
       <div className="mb-8">
@@ -85,6 +89,7 @@ export default async function DashboardPage() {
           <StatCard
             label="Beneficio bruto"
             value={formatCurrency(dashboard.financial.profit)}
+            subtext={financialNote}
             icon={<TrendingUp size={18} />}
             variant="success"
           />
@@ -122,6 +127,7 @@ export default async function DashboardPage() {
           <StatCard
             label="Costes"
             value={formatCurrency(dashboard.financial.costs)}
+            subtext={financialNote}
             icon={<BarChart3 size={18} />}
             variant="warning"
           />
@@ -129,12 +135,14 @@ export default async function DashboardPage() {
           <StatCard
             label="Beneficio bruto"
             value={formatCurrency(dashboard.financial.profit)}
+            subtext={financialNote}
             icon={<TrendingUp size={18} />}
             variant="success"
           />
 
           <StatCard
             label="Margen"
+            subtext={financialNote}
             value={`${dashboard.financial.margin.toLocaleString("es-ES", {
               minimumFractionDigits: 1,
               maximumFractionDigits: 1,

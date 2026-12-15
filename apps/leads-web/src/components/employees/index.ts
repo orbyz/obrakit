@@ -6,6 +6,7 @@ export * from "./EditEmployeeDialog";
 export * from "./DeactivateEmployeeDialog";
 export * from "./NewEmployeeAssignmentDialog";
 export * from "./AssignmentStatusActions";
+export * from "./EmployeeAssignmentsTable";
 export * from "./EmployeeWorkLogsTable";
 export * from "./EmployeeLabourCost";
 export * from "./EmployeeWorkLogDialog";

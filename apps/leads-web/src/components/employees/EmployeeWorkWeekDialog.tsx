@@ -18,14 +18,15 @@ import {
 import { Input } from "@/components/ui/forms/Input";
 import { Label } from "@/components/ui/forms/Label";
 import { Select } from "@/components/ui/forms/Select";
-import { toast } from "@/components/ui/toast/toast"
+import { toast } from "@/components/ui/toast/toast";
+import { addCalendarDays as addDays, getCalendarWeekEnd } from "@/lib/formatters/calendar-week";
 import type { EmployeeAssignment } from "@/types";
 
 
 
 interface EmployeeWorkWeekDialogProps {
   assignments: EmployeeAssignment[];
-  triggerLabel?: string;
+  initialWeekStart: string;
 }
 
 const initialState: EmployeeWorkLogActionState = {
@@ -36,36 +37,13 @@ const initialState: EmployeeWorkLogActionState = {
 const weekDayLabels = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const shortWeekDayLabels = ["L", "M", "X", "J", "V", "S", "D"];
 
-function parseDate(date: string): Date {
-  return new Date(`${date}T00:00:00.000Z`);
-}
-
-function formatDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-function addDays(date: string, days: number): string {
-  const nextDate = parseDate(date);
-  nextDate.setUTCDate(nextDate.getUTCDate() + days);
-
-  return formatDate(nextDate);
-}
-
-function getCurrentWeekStart(): string {
-  const today = new Date();
-  const utcDate = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
-  const day = utcDate.getUTCDay() || 7;
-  utcDate.setUTCDate(utcDate.getUTCDate() - day + 1);
-
-  return formatDate(utcDate);
-}
 
 function formatTime(time: string | null | undefined, fallback: string): string {
   return time ? time.slice(0, 5) : fallback;
 }
 
 function formatWeekRange(weekStart: string): string {
-  return `${weekStart} — ${addDays(weekStart, 6)}`;
+  return `${weekStart} — ${getCalendarWeekEnd(weekStart)}`;
 }
 
 function getDefaultSelectedDates(
@@ -118,14 +96,14 @@ function calculateWorkedMinutes(startTime: string, endTime: string, breakMinutes
 
 export function EmployeeWorkWeekDialog({
   assignments,
-  triggerLabel = "Registrar jornada",
+  initialWeekStart,
 }: EmployeeWorkWeekDialogProps) {
   const [open, setOpen] = useState(false);
   const activeAssignments = assignments.filter(
     (assignment) => assignment.status === "active",
   );
   const [assignmentId, setAssignmentId] = useState(activeAssignments[0]?.id ?? "");
-  const [weekStart, setWeekStart] = useState(getCurrentWeekStart);
+  const [weekStart, setWeekStart] = useState(initialWeekStart);
   const selectedAssignment = activeAssignments.find(
     (assignment) => assignment.id === assignmentId,
   );
@@ -211,14 +189,17 @@ export function EmployeeWorkWeekDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(nextOpen) => {
+      if (nextOpen) handleWeekChange(initialWeekStart);
+      setOpen(nextOpen);
+    }}>
       <DialogTrigger asChild>
-        <Button>{triggerLabel}</Button>
+        <Button>Nueva jornada</Button>
       </DialogTrigger>
 
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Registrar jornada semanal</DialogTitle>
+          <DialogTitle>Nueva jornada</DialogTitle>
         </DialogHeader>
 
         {activeAssignments.length === 0 ? (

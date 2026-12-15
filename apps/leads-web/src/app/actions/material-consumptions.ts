@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { collectById, idPageSize } from "@/lib/supabase/read-by-id";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requireActiveSubscription } from "@/lib/subscription/access";
@@ -196,29 +197,20 @@ async function getMaterialConsumptionForTenant(
 
 export async function getMaterialConsumptions(
   projectId: string,
+  tenantId: string,
 ): Promise<MaterialConsumption[]> {
-  const context = await getTenantContext();
-
-  if (!context) {
-    return [];
-  }
-
   const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("material_consumptions")
-    .select("*")
-    .eq("project_id", projectId)
-    .eq("tenant_id", context.tenantId)
-    .order("fecha", { ascending: false });
-
-  if (error) {
-    throw new Error(
-      `Error al obtener consumos de materiales: ${error.message}`,
-    );
-  }
-
-  return (data ?? []) as MaterialConsumption[];
+  const consumptions = await collectById<MaterialConsumption>((afterId) => {
+    let query = supabase.from("material_consumptions")
+      .select("*")
+      .eq("project_id", projectId)
+      .eq("tenant_id", tenantId)
+      .order("id", { ascending: true })
+      .limit(idPageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query.overrideTypes<MaterialConsumption[], { merge: false }>();
+  });
+  return consumptions.sort((a, b) => b.fecha.localeCompare(a.fecha) || a.id.localeCompare(b.id));
 }
 
 export async function getMaterialConsumptionById(

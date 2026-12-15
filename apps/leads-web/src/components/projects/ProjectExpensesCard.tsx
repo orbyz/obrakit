@@ -5,6 +5,7 @@ import { useState } from "react";
 import { getGastosByProject } from "@/app/actions/gastos";
 import GastosList from "@/components/gastos/GastosList";
 import { Card } from "@/components/ui/card/Card";
+import { toast } from "@/components/ui/toast/toast";
 import type { Gasto } from "@/types";
 
 import { NewProjectExpenseDialog } from "./NewProjectExpenseDialog";
@@ -21,8 +22,11 @@ export function ProjectExpensesCard({
   const [gastos, setGastos] = useState(initialGastos);
 
   async function refreshGastos() {
-    const updatedGastos = await getGastosByProject(projectId);
-    setGastos(updatedGastos);
+    try {
+      setGastos(await getGastosByProject(projectId));
+    } catch {
+      toast.error("No se pudo actualizar la lista de gastos. Vuelve a cargar la página.");
+    }
   }
 
   return (

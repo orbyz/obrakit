@@ -1,3 +1,4 @@
+import { calculateWorkLogLabourCost, compareLabourWorkLogs } from "@/lib/labour-cost";
 import type {
   EmployeeWorkLog,
   Gasto,
@@ -62,45 +63,19 @@ export function mapMaterialConsumptionToProjectCost(
 export function mapEmployeeWorkLogToProjectCost(
   workLog: EmployeeWorkLog,
 ): ProjectCost | null {
-  if (
-    !isValidAmount(workLog.worked_minutes) ||
-    !isValidAmount(workLog.pricing_value_snapshot)
-  ) {
-    return null;
-  }
+  const cost = calculateWorkLogLabourCost(workLog);
+  if (!cost) return null;
 
-  const pricingModel = workLog.pricing_model_snapshot;
-
-  if (pricingModel === "hourly") {
-    const hours = workLog.worked_minutes / 60;
-    const unitCost = workLog.pricing_value_snapshot;
-
-    return {
-      category: "labor",
-      description: "Mano de obra",
-      quantity: hours,
-      unitCost,
-      totalCost: roundCurrency(hours * unitCost),
-      sourceId: workLog.id,
-      employeeId: workLog.employee_id,
-      pricingModel,
-    };
-  }
-
-  if (pricingModel === "daily") {
-    return {
-      category: "labor",
-      description: "Mano de obra",
-      quantity: 1,
-      unitCost: workLog.pricing_value_snapshot,
-      totalCost: roundCurrency(workLog.pricing_value_snapshot),
-      sourceId: workLog.id,
-      employeeId: workLog.employee_id,
-      pricingModel,
-    };
-  }
-
-  return null;
+  return {
+    category: "labor",
+    description: "Mano de obra",
+    quantity: cost.quantity,
+    unitCost: cost.unitCost,
+    totalCost: cost.totalCost,
+    sourceId: workLog.id,
+    employeeId: workLog.employee_id,
+    pricingModel: cost.model,
+  };
 }
 
 export function mapExpenseToProjectCost(
@@ -141,17 +116,13 @@ export function buildProjectFinancialData(
     mapMaterialConsumptionToProjectCost,
   );
 
-  const laborCosts = workLogs
+  const laborCosts = [...workLogs].sort(compareLabourWorkLogs)
     .map(mapEmployeeWorkLogToProjectCost)
     .filter((cost): cost is ProjectCost => cost !== null);
 
   const expenseCosts = expenses.map(mapExpenseToProjectCost);
 
-  const hasUncalculatedLaborCost = workLogs.some(
-    (workLog) =>
-      workLog.pricing_model_snapshot === "monthly" ||
-      workLog.pricing_model_snapshot === "fixed",
-  );
+  const hasUncalculatedLaborCost = laborCosts.length !== workLogs.length;
 
   return {
     revenue: mapProjectRevenue(project),

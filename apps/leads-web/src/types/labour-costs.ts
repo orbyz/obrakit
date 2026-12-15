@@ -9,6 +9,7 @@ export interface LabourCostWorkLog {
   id: string;
   fecha: string;
   horas: number;
+  worked_minutes: number;
   coste: number | null;
   pricing_model: EmployeePricingModel | null;
   obra: LabourCostProject | null;

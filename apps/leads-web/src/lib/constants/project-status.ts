@@ -44,6 +44,12 @@ export const PROJECT_STATUS: Record<
   },
 };
 
+export const CLOSED_PROJECT_STATUSES = ["completed", "cancelled"] as const;
+
+export function isProjectClosed(status: ProjectStatus) {
+  return CLOSED_PROJECT_STATUSES.some((closedStatus) => closedStatus === status);
+}
+
 export const PROJECT_STATUS_TRANSITIONS: Record<
   ProjectStatus,
   ProjectStatus[]

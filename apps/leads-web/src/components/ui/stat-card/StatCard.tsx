@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 
+import { cn } from "@/lib/utils";
+
 interface StatCardProps {
   label: string;
   value: string | number;
   subtext?: string;
   icon?: ReactNode;
+  className?: string;
   variant?: "primary" | "success" | "warning" | "neutral";
 }
 
@@ -32,12 +35,13 @@ export default function StatCard({
   value,
   subtext,
   icon,
+  className,
   variant = "primary",
 }: StatCardProps) {
   const styles = variants[variant];
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-4 shadow-card sm:p-5">
+    <div className={cn("rounded-xl border border-border bg-surface p-4 shadow-card sm:p-5", className)}>
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 text-sm font-medium text-muted">
           {label}

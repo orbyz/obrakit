@@ -5,6 +5,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { createClient } from "@/lib/supabase/server";
+import { collectById, idPageSize } from "@/lib/supabase/read-by-id";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -110,34 +111,22 @@ async function getMyTenantId(): Promise<string | null> {
 export async function getEmployees(): Promise<Employee[]> {
   const supabase = await createClient();
 
-  const { data, error } = await supabase
-    .from("employees")
-    .select("*")
-    .order("nombre", { ascending: true });
-
-  if (error || !data) {
-    return [];
-  }
-
-  return data as Employee[];
+  const employees = await collectById<Employee>((afterId) => {
+    let query = supabase.from("employees").select("*").order("id", { ascending: true }).limit(idPageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query.overrideTypes<Employee[], { merge: false }>();
+  });
+  return employees.sort((a, b) => a.nombre.localeCompare(b.nombre) || a.id.localeCompare(b.id));
 }
 
 export async function getEmployeeById(
   id: string,
 ): Promise<Employee | null> {
+  if (!z.string().uuid().safeParse(id).success) return null;
   const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("employees")
-    .select("*")
-    .eq("id", id)
-    .single();
-
-  if (error || !data) {
-    return null;
-  }
-
-  return data as Employee;
+  const { data, error } = await supabase.from("employees").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error("Could not load employee", { cause: error });
+  return data as Employee | null;
 }
 
 export async function createEmployeeAction(
@@ -305,6 +294,7 @@ export async function updateEmployeeAction(
   }
 
   revalidatePath("/empleados");
+  revalidatePath(`/empleados/${id}`);
 
   return {
     error: null,
@@ -490,52 +480,40 @@ export async function updateEmployeeStatusAction(
   };
 }
 
-export async function getProjectAssignments(
-  projectId: string,
-) {
+type ProjectAssignmentRow = {
+  id: string;
+  created_at: string;
+  employee: Pick<Employee, "id" | "nombre" | "apellidos" | "especialidad" | "estado"> | null;
+};
+
+export async function getProjectAssignments(tenantId: string, projectId: string) {
   const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("employee_assignments")
-    .select(`
-      *,
-      employee:employees (
-        id,
-        nombre,
-        apellidos,
-        especialidad,
-        estado
-      )
-    `)
-    .eq("project_id", projectId)
-    .order("created_at", { ascending: true });
-
-  if (error || !data) {
-    return [];
-  }
-
-  return data;
+  const assignments = await collectById<ProjectAssignmentRow>((afterId) => {
+    let query = supabase.from("employee_assignments")
+      .select("id, created_at, employee:employees(id, nombre, apellidos, especialidad, estado)")
+      .eq("tenant_id", tenantId)
+      .eq("project_id", projectId)
+      .eq("employee.tenant_id", tenantId)
+      .order("id", { ascending: true })
+      .limit(idPageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query.overrideTypes<ProjectAssignmentRow[], { merge: false }>();
+  });
+  return assignments.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
 }
 
-export async function getAvailableEmployees() {
+// Eligibility for assignments depends on employment status, not on bookings in other projects.
+export async function getAvailableEmployees(tenantId: string) {
   const supabase = await createClient();
-
-  const tenantId = await getMyTenantId();
-
-  if (!tenantId) {
-    return [];
-  }
-
-  const { data, error } = await supabase
-    .from("employees")
-    .select("id, nombre, apellidos")
-    .eq("tenant_id", tenantId)
-    .eq("estado", "activo")
-    .order("nombre");
-
-  if (error || !data) {
-    return [];
-  }
-
-  return data;
+  const employees = await collectById<Pick<Employee, "id" | "nombre" | "apellidos">>((afterId) => {
+    let query = supabase.from("employees")
+      .select("id, nombre, apellidos")
+      .eq("tenant_id", tenantId)
+      .eq("estado", "activo")
+      .order("id", { ascending: true })
+      .limit(idPageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query;
+  });
+  return employees.sort((a, b) => a.nombre.localeCompare(b.nombre) || a.id.localeCompare(b.id));
 }

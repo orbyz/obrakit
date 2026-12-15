@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { collectById, idPageSize } from "@/lib/supabase/read-by-id";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -10,6 +11,7 @@ import { requireActiveSubscription } from "@/lib/subscription/access";
 import { requireProjectCapacity } from "@/lib/subscription/limits";
 
 import {
+  isProjectClosed,
   PROJECT_STATUS_TRANSITIONS,
 } from "@/lib/constants/project-status";
 
@@ -110,34 +112,22 @@ function getFormField(
 export async function getProjects(): Promise<Project[]> {
   const supabase = await createClient();
 
-  const { data, error } = await supabase
-    .from("projects")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  if (error || !data) {
-    return [];
-  }
-
-  return data as Project[];
+  const projects = await collectById<Project>((afterId) => {
+    let query = supabase.from("projects").select("*").order("id", { ascending: true }).limit(idPageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query.overrideTypes<Project[], { merge: false }>();
+  });
+  return projects.sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
 }
 
 export async function getProjectById(
   id: string,
 ): Promise<Project | null> {
+  if (!z.string().uuid().safeParse(id).success) return null;
   const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("projects")
-    .select("*")
-    .eq("id", id)
-    .single();
-
-  if (error || !data) {
-    return null;
-  }
-
-  return data as Project;
+  const { data, error } = await supabase.from("projects").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error("Could not load project", { cause: error });
+  return data as Project | null;
 }
 
 export async function getProjectByLeadId(
@@ -270,11 +260,14 @@ export async function updateProjectStatusAction(
     update.actual_end_date = today;
   }
 
-  const { error } = await admin
+  const { data: updatedProject, error } = await admin
     .from("projects")
     .update(update)
     .eq("id", projectId)
-    .eq("tenant_id", tenantId);
+    .eq("tenant_id", tenantId)
+    .eq("status", currentProjectStatus)
+    .select("id")
+    .maybeSingle();
 
   if (error) {
     return {
@@ -283,8 +276,21 @@ export async function updateProjectStatusAction(
     };
   }
 
+  if (!updatedProject) {
+    return {
+      success: false,
+      message: "La obra cambió de estado. Actualiza la página.",
+    };
+  }
+
   revalidatePath("/obras");
   revalidatePath(`/obras/${projectId}`);
+  revalidatePath("/dashboard");
+  if (isProjectClosed(targetStatus)) {
+    revalidatePath("/rentabilidad");
+    revalidatePath("/empleados");
+    revalidatePath("/empleados/[id]", "page");
+  }
 
   return {
     success: true,

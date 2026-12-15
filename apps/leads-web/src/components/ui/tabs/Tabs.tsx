@@ -52,6 +52,7 @@ export function Tabs<T extends string>({
             <button
               key={item.value}
               type="button"
+              aria-pressed={value === item.value}
               onClick={() => onChange?.(item.value)}
               className={className}
             >

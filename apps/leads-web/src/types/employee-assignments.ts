@@ -1,3 +1,5 @@
+import type { ProjectStatus } from "./projects";
+
 export type EmployeeAssignmentStatus =
   | "planned"
   | "active"
@@ -7,6 +9,7 @@ export type EmployeeAssignmentStatus =
 
 export interface EmployeeAssignmentProject {
   name: string;
+  status: ProjectStatus;
 }
 
 export interface EmployeeAssignment {

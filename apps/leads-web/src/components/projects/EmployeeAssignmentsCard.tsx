@@ -9,6 +9,8 @@ import { EmployeeAssignmentEmptyAction } from "./EmployeeAssignmentEmptyAction";
 
 interface EmployeeAssignmentsCardProps {
   projectId: string;
+  tenantId: string;
+  canAssignEmployees: boolean;
 
   employees: {
     id: string;
@@ -19,10 +21,12 @@ interface EmployeeAssignmentsCardProps {
 
 export async function EmployeeAssignmentsCard({
   projectId,
+  tenantId,
   employees,
+  canAssignEmployees,
 }: EmployeeAssignmentsCardProps) {
 
-  const assignments = await getProjectAssignments(projectId);
+  const assignments = await getProjectAssignments(tenantId, projectId);
 
   return (
       <Card className="space-y-6">
@@ -31,7 +35,7 @@ export async function EmployeeAssignmentsCard({
             Empleados asignados
           </h2>
 
-          {assignments.length > 0 && (
+          {canAssignEmployees && assignments.length > 0 && (
             <NewProjectAssignmentDialog
               projectId={projectId}
               employees={employees}
@@ -39,24 +43,28 @@ export async function EmployeeAssignmentsCard({
           )}
         </div>
 
+        {!canAssignEmployees && (
+          <p className="text-sm text-muted">No se pueden añadir asignaciones a una obra cerrada.</p>
+        )}
+
         {assignments.length === 0 ? (
           <EmptyState
             title={
-              employees.length === 0
+              canAssignEmployees && employees.length === 0
                 ? "Aún no tienes empleados disponibles."
                 : "No hay empleados asignados."
             }
-            description={
+            description={canAssignEmployees ? (
               employees.length === 0
                 ? "Crea un empleado para poder asignarlo a esta obra."
                 : "Asigna empleados para comenzar el seguimiento de la obra."
-            }
-            action={
+            ) : undefined}
+            action={canAssignEmployees && (
               <EmployeeAssignmentEmptyAction
                 projectId={projectId}
                 employees={employees}
               />
-            }
+            )}
           />
         ) : (
           <div className="space-y-3">
@@ -68,20 +76,23 @@ export async function EmployeeAssignmentsCard({
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="font-medium">
-                      {assignment.employee.nombre}{" "}
-                      {assignment.employee.apellidos ?? ""}
+                      {assignment.employee
+                        ? [assignment.employee.nombre, assignment.employee.apellidos].filter(Boolean).join(" ")
+                        : "Empleado no disponible"}
                     </p>
 
                     <p className="text-sm text-muted">
-                      {assignment.employee.especialidad ?? "-"}
+                      {assignment.employee?.especialidad ?? "-"}
                     </p>
 
-                    <Link
-                      href={`/empleados/${assignment.employee.id}`}
-                      className="text-sm font-medium text-primary hover:underline justify-end"
-                    >
-                      Ver empleado
-                    </Link>
+                    {assignment.employee && (
+                      <Link
+                        href={`/empleados/${assignment.employee.id}`}
+                        className="text-sm font-medium text-primary hover:underline justify-end"
+                      >
+                        Ver empleado
+                      </Link>
+                    )}
                   </div>
                 </div>
               </Card>

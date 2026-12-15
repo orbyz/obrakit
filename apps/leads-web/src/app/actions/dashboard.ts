@@ -35,6 +35,7 @@ export interface DashboardData {
     costs: number;
     profit: number;
     margin: number;
+    hasUncalculatedLaborCost: boolean;
   };
 
   activeProjects: Array<{
@@ -111,11 +112,13 @@ export async function getDashboardData(): Promise<DashboardData> {
         revenue: summary.revenue + dashboard.profitability.revenue,
         costs: summary.costs + dashboard.profitability.totalCost,
         profit: summary.profit + dashboard.profitability.grossProfit,
+        hasUncalculatedLaborCost: summary.hasUncalculatedLaborCost || dashboard.profitability.hasUncalculatedLaborCost,
       }),
       {
         revenue: 0,
         costs: 0,
         profit: 0,
+        hasUncalculatedLaborCost: false,
       },
     );
 

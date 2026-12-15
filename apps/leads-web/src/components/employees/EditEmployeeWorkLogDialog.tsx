@@ -27,7 +27,7 @@ export function EditEmployeeWorkLogDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
-          Editar
+          Editar jornada
         </Button>
       </DialogTrigger>
 

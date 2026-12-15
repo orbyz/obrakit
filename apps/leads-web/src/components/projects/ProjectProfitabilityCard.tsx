@@ -41,9 +41,7 @@ export function ProjectProfitabilityCard({
             </p>
 
             <p className="mt-1 text-muted">
-              Existen jornadas con un modelo de tarificación mensual o
-              precio fijo que todavía no pueden imputarse automáticamente
-              a la obra.
+              Hay jornadas sin coste calculable. Los importes y el margen son provisionales y solo incluyen los costes conocidos.
             </p>
           </div>
         )}
@@ -125,7 +123,7 @@ export function ProjectProfitabilityCard({
             </p>
 
             <p className="mt-2 text-lg font-semibold">
-              {formatCurrency(profitability.laborCost)} €
+              {profitability.laborCost === null ? "No calculado" : `${formatCurrency(profitability.laborCost)} €`}
             </p>
           </div>
 

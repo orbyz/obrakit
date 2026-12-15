@@ -3,8 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { getCurrentEmployeePricing } from "@/lib/employee-pricing";
+import { getCalendarWeekEnd } from "@/lib/formatters/calendar-week";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { collectById, idPageSize } from "@/lib/supabase/read-by-id";
 
 import { requireActiveSubscription } from "@/lib/subscription/access";
 
@@ -13,6 +16,8 @@ import type {
   EmployeeAssignment,
   EmployeePricingModel,
   EmployeeWorkLog,
+  EmployeeWorkLogProject,
+  EmployeeWorkLogWithProject,
 } from "@/types";
 
 // ─────────────────────────────────────────────────────────────
@@ -59,6 +64,13 @@ const employeeWorkWeekSchema = workLogTimeSchema.extend({
 // Helpers
 // ─────────────────────────────────────────────────────────────
 
+function revalidateWorkLogPaths(employeeId: string, projectId: string) {
+  revalidatePath(`/empleados/${employeeId}`);
+  revalidatePath(`/obras/${projectId}`);
+  revalidatePath("/dashboard");
+  revalidatePath("/rentabilidad");
+}
+
 function getField(formData: FormData, name: string): string {
   return String(formData.get(name) ?? "");
 }
@@ -69,56 +81,7 @@ function timeToMinutes(time: string): number {
   return hours * 60 + minutes;
 }
 
-function parseDate(date: string): Date {
-  return new Date(`${date}T00:00:00.000Z`);
-}
 
-function formatDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-function addDays(date: string, days: number): string {
-  const nextDate = parseDate(date);
-  nextDate.setUTCDate(nextDate.getUTCDate() + days);
-
-  return formatDate(nextDate);
-}
-
-function getPricingSnapshot(
-  employee: Pick<
-    Employee,
-    | "coste_hora"
-    | "daily_rate"
-    | "fixed_rate"
-    | "hourly_rate"
-    | "monthly_salary"
-    | "pricing_model"
-  >,
-): { model: EmployeePricingModel; value: number } | null {
-  const model = employee.pricing_model ?? "hourly";
-
-  const value =
-    model === "hourly"
-      ? employee.hourly_rate ?? employee.coste_hora
-      : model === "daily"
-        ? employee.daily_rate
-        : model === "monthly"
-          ? employee.monthly_salary
-          : employee.fixed_rate;
-
-  if (
-    typeof value !== "number" ||
-    !Number.isFinite(value) ||
-    value < 0
-  ) {
-    return null;
-  }
-
-  return {
-    model,
-    value,
-  };
-}
 
 function calculateWorkedMinutes(
   startTime: string,
@@ -198,7 +161,7 @@ async function getEmployeePricingSnapshotForTenant(
     return { error: "No se encontró el empleado", snapshot: null };
   }
 
-  const snapshot = getPricingSnapshot(
+  const snapshot = getCurrentEmployeePricing(
     employeeData as Pick<
       Employee,
       | "coste_hora"
@@ -224,58 +187,71 @@ async function getEmployeePricingSnapshotForTenant(
 // Queries
 // ─────────────────────────────────────────────────────────────
 
+
 export async function getEmployeeWorkLogs(
+  tenantId: string,
   employeeId: string,
-): Promise<EmployeeWorkLog[]> {
-  const tenantId = await getMyTenantId();
-
-  if (!tenantId) {
-    return [];
-  }
-
+  weekStart: string,
+  projectId?: string,
+): Promise<{ workLogs: EmployeeWorkLogWithProject[]; projects: EmployeeWorkLogProject[] }> {
   const supabase = await createClient();
+  const weekEnd = getCalendarWeekEnd(weekStart);
+  const [workLogs, projects] = await Promise.all([
+    collectById<EmployeeWorkLogWithProject>((afterId) => {
+      let query = supabase.from("employee_worklogs")
+        .select("*, project:projects(name)")
+        .eq("tenant_id", tenantId)
+        .eq("project.tenant_id", tenantId)
+        .eq("employee_id", employeeId)
+        .gte("work_date", weekStart)
+        .lte("work_date", weekEnd)
+        .order("id", { ascending: true })
+        .limit(idPageSize);
+      if (projectId) query = query.eq("project_id", projectId);
+      if (afterId) query = query.gt("id", afterId);
+      return query.overrideTypes<EmployeeWorkLogWithProject[], { merge: false }>();
+    }),
+    collectById<EmployeeWorkLogProject>((afterId) => {
+      let query = supabase.from("projects")
+        .select("id, name, employee_worklogs!inner()")
+        .eq("tenant_id", tenantId)
+        .eq("employee_worklogs.tenant_id", tenantId)
+        .eq("employee_worklogs.employee_id", employeeId)
+        .order("id", { ascending: true })
+        .limit(idPageSize);
+      if (afterId) query = query.gt("id", afterId);
+      return query;
+    }),
+  ]);
 
-  const { data, error } = await supabase
-    .from("employee_worklogs")
-    .select("*")
-    .eq("employee_id", employeeId)
-    .eq("tenant_id", tenantId)
-    .order("work_date", { ascending: false })
-    .order("start_time", { ascending: false });
+  workLogs.sort(compareWorkLogs);
+  projects.sort((a, b) => a.name.localeCompare(b.name, "es"));
+  return { workLogs, projects };
+}
 
-  if (error) {
-    throw new Error(`Error al obtener jornadas: ${error.message}`);
-  }
-
-  return (data ?? []) as EmployeeWorkLog[];
+function compareWorkLogs(a: EmployeeWorkLog, b: EmployeeWorkLog) {
+  return b.work_date.localeCompare(a.work_date) ||
+    b.start_time.localeCompare(a.start_time) ||
+    a.id.localeCompare(b.id);
 }
 
 export async function getEmployeeWorkLogsByProject(
+  tenantId: string,
   projectId: string,
 ): Promise<EmployeeWorkLog[]> {
-  const tenantId = await getMyTenantId();
-
-  if (!tenantId) {
-    return [];
-  }
-
   const supabase = await createClient();
+  const workLogs = await collectById<EmployeeWorkLog>((afterId) => {
+    let query = supabase.from("employee_worklogs")
+      .select("*")
+      .eq("project_id", projectId)
+      .eq("tenant_id", tenantId)
+      .order("id", { ascending: true })
+      .limit(idPageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query.overrideTypes<EmployeeWorkLog[], { merge: false }>();
+  });
 
-  const { data, error } = await supabase
-    .from("employee_worklogs")
-    .select("*")
-    .eq("project_id", projectId)
-    .eq("tenant_id", tenantId)
-    .order("work_date", { ascending: false })
-    .order("start_time", { ascending: false });
-
-  if (error) {
-    throw new Error(
-      `Error al obtener jornadas de la obra: ${error.message}`,
-    );
-  }
-
-  return (data ?? []) as EmployeeWorkLog[];
+  return workLogs.sort(compareWorkLogs);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -423,8 +399,7 @@ export async function createEmployeeWorkLogAction(
     };
   }
 
-  revalidatePath(`/empleados/${assignment.employee_id}`);
-  revalidatePath(`/obras/${assignment.project_id}`);
+  revalidateWorkLogPaths(assignment.employee_id, assignment.project_id);
 
   return {
     error: null,
@@ -512,7 +487,7 @@ export async function createEmployeeWorkWeekAction(
     };
   }
 
-  const weekEnd = addDays(parsed.data.week_start, 6);
+  const weekEnd = getCalendarWeekEnd(parsed.data.week_start);
   const selectedDates = Array.from(new Set(parsed.data.work_dates)).sort();
   const assignmentEndDate = assignment.end_date ?? "9999-12-31";
   const outsideWeek = selectedDates.some(
@@ -546,25 +521,25 @@ export async function createEmployeeWorkWeekAction(
     };
   }
 
-  const { data: duplicateWorkLogs, error: duplicateError } = await admin
-    .from("employee_worklogs")
-    .select("work_date")
-    .eq("assignment_id", parsed.data.assignment_id)
-    .eq("tenant_id", tenantId)
-    .in("work_date", selectedDates);
-
-  if (duplicateError) {
-    return {
-      error: "Error al comprobar jornadas duplicadas",
-      success: false,
-    };
+  let existingDates: { id: string; work_date: string }[];
+  try {
+    existingDates = await collectById((afterId) => {
+      let query = admin.from("employee_worklogs")
+        .select("id, work_date")
+        .eq("assignment_id", parsed.data.assignment_id)
+        .eq("tenant_id", tenantId)
+        .in("work_date", selectedDates)
+        .order("id", { ascending: true })
+        .limit(idPageSize);
+      if (afterId) query = query.gt("id", afterId);
+      return query;
+    });
+  } catch (error) {
+    console.error("Could not check existing work dates", error);
+    return { error: "Error al comprobar jornadas duplicadas", success: false };
   }
 
-  const duplicateDates = new Set(
-    ((duplicateWorkLogs ?? []) as Pick<EmployeeWorkLog, "work_date">[]).map(
-      (workLog) => workLog.work_date,
-    ),
-  );
+  const duplicateDates = new Set(existingDates.map(({ work_date }) => work_date));
   const datesToCreate = selectedDates.filter((date) => !duplicateDates.has(date));
 
   if (datesToCreate.length === 0) {
@@ -598,8 +573,7 @@ export async function createEmployeeWorkWeekAction(
     };
   }
 
-  revalidatePath(`/empleados/${assignment.employee_id}`);
-  revalidatePath(`/obras/${assignment.project_id}`);
+  revalidateWorkLogPaths(assignment.employee_id, assignment.project_id);
 
   return {
     error: null,
@@ -664,26 +638,7 @@ export async function updateEmployeeWorkLogAction(
 
   const admin = createAdminClient();
 
-  const { data, error: workLogError } = await admin
-    .from("employee_worklogs")
-    .select("employee_id, project_id")
-    .eq("id", id)
-    .eq("tenant_id", tenantId)
-    .single();
-
-  if (workLogError || !data) {
-    return {
-      error: "No se encontró la jornada",
-      success: false,
-    };
-  }
-
-  const workLog = data as Pick<
-    EmployeeWorkLog,
-    "employee_id" | "project_id"
-  >;
-
-  const { error } = await admin
+  const { data: workLog, error } = await admin
     .from("employee_worklogs")
     .update({
       start_time: parsed.data.start_time,
@@ -694,7 +649,9 @@ export async function updateEmployeeWorkLogAction(
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
-    .eq("tenant_id", tenantId);
+    .eq("tenant_id", tenantId)
+    .select("employee_id, project_id")
+    .maybeSingle();
 
   if (error) {
     return {
@@ -703,8 +660,9 @@ export async function updateEmployeeWorkLogAction(
     };
   }
 
-  revalidatePath(`/empleados/${workLog.employee_id}`);
-  revalidatePath(`/obras/${workLog.project_id}`);
+  if (!workLog) return { error: "No se encontró la jornada", success: false };
+
+  revalidateWorkLogPaths(workLog.employee_id, workLog.project_id);
   return {
     error: null,
     success: true,
@@ -738,30 +696,13 @@ export async function deleteEmployeeWorkLogAction(
 
   const admin = createAdminClient();
 
-  const { data, error: workLogError } = await admin
-    .from("employee_worklogs")
-    .select("employee_id, project_id")
-    .eq("id", id)
-    .eq("tenant_id", tenantId)
-    .single();
-
-  if (workLogError || !data) {
-    return {
-      error: "No se encontró la jornada",
-      success: false,
-    };
-  }
-
-  const workLog = data as Pick<
-    EmployeeWorkLog,
-    "employee_id" | "project_id"
-  >;
-
-  const { error } = await admin
+  const { data: workLog, error } = await admin
     .from("employee_worklogs")
     .delete()
     .eq("id", id)
-    .eq("tenant_id", tenantId);
+    .eq("tenant_id", tenantId)
+    .select("employee_id, project_id")
+    .maybeSingle();
 
   if (error) {
     return {
@@ -770,8 +711,9 @@ export async function deleteEmployeeWorkLogAction(
     };
   }
 
-  revalidatePath(`/empleados/${workLog.employee_id}`);
-  revalidatePath(`/obras/${workLog.project_id}`);
+  if (!workLog) return { error: "No se encontró la jornada", success: false };
+
+  revalidateWorkLogPaths(workLog.employee_id, workLog.project_id);
 
   return {
     error: null,

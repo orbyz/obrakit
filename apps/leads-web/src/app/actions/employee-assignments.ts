@@ -3,11 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import {
+  CLOSED_PROJECT_STATUSES,
+  isProjectClosed,
+} from "@/lib/constants/project-status";
+import { requireActiveSubscription } from "@/lib/subscription/access";
+import { collectById, idPageSize } from "@/lib/supabase/read-by-id";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { EmployeeAssignment, EmployeeAssignmentStatus } from "@/types";
-
-import { requireActiveSubscription } from "@/lib/subscription/access";
 
 export interface EmployeeAssignmentActionState {
   error: string | null;
@@ -110,58 +114,94 @@ async function getMyTenantId(): Promise<string | null> {
   return data?.tenant_id ?? null;
 }
 
+const closedProjectMessage = "No se pueden crear ni activar asignaciones en una obra cerrada.";
+
+function assignmentWriteError(code: string, fallback: string) {
+  if (code === "P2001") return closedProjectMessage;
+  if (code === "P2002") return "No se encontró la obra o el empleado de esta asignación.";
+  if (code === "55P03") return "La obra se está actualizando. Vuelve a intentarlo.";
+  return fallback;
+}
+
+async function getAssignmentProjectError(
+  admin: ReturnType<typeof createAdminClient>,
+  tenantId: string,
+  projectId: string,
+) {
+  const { data: project, error } = await admin
+    .from("projects")
+    .select("status")
+    .eq("tenant_id", tenantId)
+    .eq("id", projectId)
+    .single();
+
+  if (error || !project) return "No se encontró la obra.";
+  return isProjectClosed(project.status) ? closedProjectMessage : null;
+}
+
+function revalidateAssignmentPaths(employeeId: string, projectId: string) {
+  revalidatePath("/empleados");
+  revalidatePath(`/empleados/${employeeId}`);
+  revalidatePath("/obras");
+  revalidatePath(`/obras/${projectId}`);
+}
+
 export async function getEmployeeAssignments(
+  tenantId: string,
   employeeId: string,
 ): Promise<EmployeeAssignment[]> {
   const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("employee_assignments")
-    .select("*, project:projects(name)")
-    .eq("employee_id", employeeId)
-    .order("start_date", { ascending: false });
-
-  if (error) {
-    throw new Error(`Error al obtener asignaciones: ${error.message}`);
-  }
-
-  return (data ?? []) as EmployeeAssignment[];
+  const assignments = await collectById<EmployeeAssignment>((afterId) => {
+    let query = supabase.from("employee_assignments")
+      .select("*, project:projects(name, status)")
+      .eq("tenant_id", tenantId)
+      .eq("employee_id", employeeId)
+      .eq("project.tenant_id", tenantId)
+      .order("id", { ascending: true })
+      .limit(idPageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query.overrideTypes<EmployeeAssignment[], { merge: false }>();
+  });
+  return assignments.sort((a, b) => b.start_date.localeCompare(a.start_date) || a.id.localeCompare(b.id));
 }
 
-export async function getEmployeeAssignmentsByProject(
-  projectId: string,
-): Promise<EmployeeAssignment[]> {
+export async function getCurrentEmployeeProjectCount(
+  tenantId: string,
+  employeeId: string,
+): Promise<number | null> {
   const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("employee_assignments")
-    .select("*, project:projects(name)")
-    .eq("project_id", projectId)
-    .neq("status", "cancelled")
-    .order("start_date", { ascending: false });
-
-  if (error) {
-    throw new Error(
-      `Error al obtener asignaciones de la obra: ${error.message}`,
-    );
+  try {
+    const assignments = await collectById<{ id: string; project_id: string }>((afterId) => {
+      let query = supabase.from("employee_assignments")
+        .select("id, project_id")
+        .eq("tenant_id", tenantId)
+        .eq("employee_id", employeeId)
+        .in("status", ["active", "paused"])
+        .order("id", { ascending: true })
+        .limit(idPageSize);
+      if (afterId) query = query.gt("id", afterId);
+      return query;
+    });
+    return new Set(assignments.map(({ project_id }) => project_id)).size;
+  } catch (error) {
+    console.error("Could not load complete current employee assignments", error);
+    return null;
   }
-
-  return (data ?? []) as EmployeeAssignment[];
 }
 
-export async function getProjectsForSelect(): Promise<
-  Array<{ id: string; name: string }>
-> {
+export async function getProjectsForSelect(tenantId: string): Promise<Array<{ id: string; name: string }>> {
   const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("projects")
-    .select("id, name")
-    .order("name", { ascending: true });
-
-  if (error || !data) return [];
-
-  return data as Array<{ id: string; name: string }>;
+  const projects = await collectById<{ id: string; name: string }>((afterId) => {
+    let query = supabase.from("projects")
+      .select("id, name")
+      .eq("tenant_id", tenantId)
+      .not("status", "in", `(${CLOSED_PROJECT_STATUSES.join(",")})`)
+      .order("id", { ascending: true })
+      .limit(idPageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query;
+  });
+  return projects.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
 export async function getAssignmentById(
@@ -170,7 +210,7 @@ export async function getAssignmentById(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("employee_assignments")
-    .select("*, project:projects(name)")
+    .select("*, project:projects(name, status)")
     .eq("id", id)
     .single();
 
@@ -218,6 +258,18 @@ export async function createEmployeeAssignmentAction(
   }
 
   const admin = createAdminClient();
+  const [projectError, employee] = await Promise.all([
+    getAssignmentProjectError(admin, tenantId, parsed.data.project_id),
+    admin.from("employees").select("id")
+      .eq("tenant_id", tenantId)
+      .eq("id", parsed.data.employee_id)
+      .single(),
+  ]);
+  if (projectError) return { error: projectError, success: false };
+  if (employee.error || !employee.data) {
+    return { error: "No se encontró el empleado.", success: false };
+  }
+
   const endDate = parsed.data.end_date || null;
   const defaultStartTime = parsed.data.default_start_time || null;
   const defaultEndTime = parsed.data.default_end_time || null;
@@ -286,11 +338,10 @@ export async function createEmployeeAssignmentAction(
   });
 
   if (error) {
-    return { error: "Error al crear la asignación", success: false };
+    return { error: assignmentWriteError(error.code, "Error al crear la asignación"), success: false };
   }
 
-  revalidatePath("/empleados");
-  revalidatePath(`/empleados/${parsed.data.employee_id}`);
+  revalidateAssignmentPaths(parsed.data.employee_id, parsed.data.project_id);
 
   return { error: null, success: true };
 }
@@ -323,7 +374,7 @@ export async function updateEmployeeAssignmentStatusAction(
   const admin = createAdminClient();
   const { data, error: assignmentError } = await admin
     .from("employee_assignments")
-    .select("employee_id, status")
+    .select("employee_id, project_id, status")
     .eq("id", id)
     .eq("tenant_id", tenantId)
     .single();
@@ -332,26 +383,37 @@ export async function updateEmployeeAssignmentStatusAction(
     return { error: "No se encontró la asignación", success: false };
   }
 
-  const assignment = data as Pick<EmployeeAssignment, "employee_id" | "status">;
+  const assignment = data as Pick<EmployeeAssignment, "employee_id" | "project_id" | "status">;
 
   if (!allowedStatusTransitions[assignment.status].includes(parsedStatus.data)) {
     return { error: "La transición de estado no es válida", success: false };
   }
 
-  const { error } = await admin
+  if (parsedStatus.data === "active" || parsedStatus.data === "paused") {
+    const projectError = await getAssignmentProjectError(admin, tenantId, assignment.project_id);
+    if (projectError) return { error: projectError, success: false };
+  }
+
+  const { data: updatedAssignment, error } = await admin
     .from("employee_assignments")
     .update({
       status: parsedStatus.data,
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
-    .eq("tenant_id", tenantId);
+    .eq("tenant_id", tenantId)
+    .eq("status", assignment.status)
+    .select("id")
+    .maybeSingle();
 
   if (error) {
-    return { error: "Error al actualizar la asignación", success: false };
+    return { error: assignmentWriteError(error.code, "Error al actualizar la asignación"), success: false };
+  }
+  if (!updatedAssignment) {
+    return { error: "La asignación cambió de estado. Actualiza la página.", success: false };
   }
 
-  revalidatePath(`/empleados/${assignment.employee_id}`);
+  revalidateAssignmentPaths(assignment.employee_id, assignment.project_id);
 
   return { error: null, success: true };
 }

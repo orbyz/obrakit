@@ -1,5 +1,7 @@
 "use server";
 
+import { cache } from "react";
+import { collectById, idPageSize } from "@/lib/supabase/read-by-id";
 import { createClient } from "@/lib/supabase/server";
 
 import { getProjects } from "./projects";
@@ -35,6 +37,7 @@ export interface RentabilidadPorObra {
 interface ProjectProfitabilityContext {
   id: string;
   name: string;
+  tenantId: string;
   leadId: string | null;
   revenue: number;
   totalCost: number;
@@ -43,9 +46,10 @@ interface ProjectProfitabilityContext {
   hasUncalculatedLaborCost: boolean;
 }
 
-async function getCompletedProjects() {
-  const projects = await getProjects();
+const getProjectsForProfitability = cache(getProjects);
 
+const getCompletedProjects = cache(async () => {
+  const projects = await getProjectsForProfitability();
 
   const completedProjects = projects.filter(
     (project) => project.status === "completed",
@@ -68,6 +72,7 @@ async function getCompletedProjects() {
       return {
         id: project.id,
         name: project.name,
+        tenantId: project.tenant_id,
         leadId: project.lead_id,
         revenue: dashboard.profitability.revenue,
         totalCost: dashboard.profitability.totalCost,
@@ -81,14 +86,14 @@ async function getCompletedProjects() {
       (project): project is ProjectProfitabilityContext =>
         project !== null,
     );
-}
+});
 
 // ── Resumen general ────────────────────────────────────────────────
 
 export async function getResumenGeneral(): Promise<ResumenGeneral> {
   const [projects, allProjects] = await Promise.all([
     getCompletedProjects(),
-    getProjects(),
+    getProjectsForProfitability(),
   ]);
 
   const totalFacturado = projects.reduce(
@@ -125,6 +130,47 @@ export async function getResumenGeneral(): Promise<ResumenGeneral> {
 
 // ── Rentabilidad por tipo de obra ──────────────────────────────────
 
+async function getLeadTypesByTenant(projects: readonly ProjectProfitabilityContext[]) {
+  const idsByTenant = new Map<string, Set<string>>();
+  for (const { tenantId, leadId } of projects) {
+    if (!leadId) continue;
+    const ids = idsByTenant.get(tenantId) ?? new Set<string>();
+    ids.add(leadId);
+    idsByTenant.set(tenantId, ids);
+  }
+
+  const typesByTenant = new Map<string, Map<string, string>>();
+  if (idsByTenant.size === 0) return typesByTenant;
+
+  const supabase = await createClient();
+  // Bound the URL length independently of PostgREST's response row cap.
+  const maxLeadIdsPerQuery = 100;
+  for (const [tenantId, ids] of idsByTenant) {
+    const orderedIds = [...ids].sort();
+    const types = new Map<string, string>();
+    for (let offset = 0; offset < orderedIds.length; offset += maxLeadIdsPerQuery) {
+      const chunk = orderedIds.slice(offset, offset + maxLeadIdsPerQuery);
+      try {
+        const leads = await collectById<{ id: string; tipo_obra: string | null }>((afterId) => {
+          let query = supabase.from("leads")
+            .select("id, tipo_obra")
+            .eq("tenant_id", tenantId)
+            .in("id", chunk)
+            .order("id", { ascending: true })
+            .limit(idPageSize);
+          if (afterId !== undefined) query = query.gt("id", afterId);
+          return query;
+        });
+        for (const lead of leads) types.set(lead.id, lead.tipo_obra ?? "otro");
+      } catch (error) {
+        throw new Error("Could not load lead types for project profitability", { cause: error });
+      }
+    }
+    typesByTenant.set(tenantId, types);
+  }
+  return typesByTenant;
+}
+
 export async function getRentabilidadPorTipo(): Promise<
   RentabilidadPorTipo[]
 > {
@@ -134,23 +180,7 @@ export async function getRentabilidadPorTipo(): Promise<
     return [];
   }
 
-  const leadIds = projects
-    .map((project) => project.leadId)
-    .filter((id): id is string => id !== null);
-
-  const supabase = await createClient();
-
-  const { data: leads } = await supabase
-    .from("leads")
-    .select("id, tipo_obra")
-    .in("id", leadIds);
-
-  const tipoByLeadId = new Map(
-    (leads ?? []).map((lead) => [
-      lead.id,
-      lead.tipo_obra ?? "otro",
-    ]),
-  );
+  const leadTypes = await getLeadTypesByTenant(projects);
 
   const tipoMap: Record<
     string,
@@ -162,7 +192,9 @@ export async function getRentabilidadPorTipo(): Promise<
   > = {};
 
   for (const project of projects) {
-    const tipo = tipoByLeadId.get(project.leadId ?? "") ?? "otro";
+    const tipo = project.leadId
+      ? leadTypes.get(project.tenantId)?.get(project.leadId) ?? "otro"
+      : "otro";
 
     if (!tipoMap[tipo]) {
       tipoMap[tipo] = {

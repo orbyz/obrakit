@@ -45,7 +45,7 @@ export function DeleteEmployeeWorkLogDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="danger" size="sm">
-          Eliminar
+          Eliminar jornada
         </Button>
       </DialogTrigger>
 

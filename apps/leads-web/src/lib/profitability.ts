@@ -22,6 +22,15 @@ function calculateCostTotal(cost: ProjectCost): number {
   return quantity * unitCost;
 }
 
+const currencyPrecision = new Intl.NumberFormat("en-US", {
+  useGrouping: false,
+  maximumFractionDigits: 2,
+});
+
+function roundForDisplay(value: number) {
+  return Number(currencyPrecision.format(value));
+}
+
 export function calculateProjectProfitability(
   financialData: ProjectFinancialData,
 ): ProjectProfitability {
@@ -32,6 +41,7 @@ export function calculateProjectProfitability(
   let materialCost = 0;
   let laborCost = 0;
   let expenseCost = 0;
+  let hasKnownLaborCost = false;
 
   for (const cost of financialData.costs) {
     const totalCost = calculateCostTotal(cost);
@@ -42,6 +52,7 @@ export function calculateProjectProfitability(
         break;
 
       case "labor":
+        hasKnownLaborCost = true;
         laborCost += totalCost;
         break;
 
@@ -66,10 +77,12 @@ export function calculateProjectProfitability(
   return {
     revenue: Number(revenue.toFixed(2)),
     materialCost: Number(materialCost.toFixed(2)),
-    laborCost: Number(laborCost.toFixed(2)),
+    laborCost: financialData.hasUncalculatedLaborCost && !hasKnownLaborCost
+      ? null
+      : roundForDisplay(laborCost),
     expenseCost: Number(expenseCost.toFixed(2)),
-    totalCost: Number(totalCost.toFixed(2)),
-    grossProfit: Number(grossProfit.toFixed(2)),
+    totalCost: roundForDisplay(totalCost),
+    grossProfit: roundForDisplay(grossProfit),
     margin: Number(margin.toFixed(2)),
     hasUncalculatedLaborCost:
       financialData.hasUncalculatedLaborCost,

@@ -30,7 +30,7 @@ export interface ProjectFinancialData {
 export interface ProjectProfitability {
   revenue: number;
   materialCost: number;
-  laborCost: number;
+  laborCost: number | null;
   expenseCost: number;
   totalCost: number;
   grossProfit: number;

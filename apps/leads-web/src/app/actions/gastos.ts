@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { collectById, idPageSize } from "@/lib/supabase/read-by-id";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -206,27 +207,23 @@ export async function getGastos(): Promise<Gasto[]> {
 
 export async function getGastosByProject(
   projectId: string,
+  tenantId?: string,
 ): Promise<Gasto[]> {
-  const context = await getTenantContext();
-
-  if (!context) {
-    return [];
-  }
+  const scopedTenantId = tenantId ?? (await getTenantContext())?.tenantId;
+  if (!scopedTenantId) throw new Error("Could not resolve tenant for project expenses");
 
   const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("gastos")
-    .select("*")
-    .eq("tenant_id", context.tenantId)
-    .eq("project_id", projectId)
-    .order("fecha", { ascending: false });
-
-  if (error || !data) {
-    return [];
-  }
-
-  return data as Gasto[];
+  const expenses = await collectById<Gasto>((afterId) => {
+    let query = supabase.from("gastos")
+      .select("*")
+      .eq("tenant_id", scopedTenantId)
+      .eq("project_id", projectId)
+      .order("id", { ascending: true })
+      .limit(idPageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query.overrideTypes<Gasto[], { merge: false }>();
+  });
+  return expenses.sort((a, b) => b.fecha.localeCompare(a.fecha) || a.id.localeCompare(b.id));
 }
 
 /**

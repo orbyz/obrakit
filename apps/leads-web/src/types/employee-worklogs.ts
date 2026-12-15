@@ -18,6 +18,15 @@ export interface EmployeeWorkLog {
   updated_at: string;
 }
 
+export interface EmployeeWorkLogProject {
+  id: string;
+  name: string;
+}
+
+export interface EmployeeWorkLogWithProject extends EmployeeWorkLog {
+  project: Pick<EmployeeWorkLogProject, "name"> | null;
+}
+
 export interface CreateEmployeeWorkLogInput {
   assignment_id: string;
   work_date: string;
