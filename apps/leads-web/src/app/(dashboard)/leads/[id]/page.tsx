@@ -4,6 +4,7 @@ import { getLeadById } from "@/app/actions/leads";
 import { getSeguimientos } from "@/app/actions/seguimientos";
 import { getProjectByLeadId } from "@/app/actions/projects";
 
+import { QuoteDraftsSection } from "@/components/quotes/QuoteDraftsSection";
 import LeadDetailClient from "@/components/leads/LeadDetailClient";
 import { Badge } from "@/components/ui/badge/Badge";
 
@@ -69,6 +70,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
         lead={lead}
         seguimientos={seguimientos}
         project={project}
+        quotes={<QuoteDraftsSection leadId={lead.id} />}
       />
     </div>
   );

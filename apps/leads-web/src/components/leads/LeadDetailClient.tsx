@@ -25,12 +25,14 @@ interface LeadDetailClientProps {
   lead: Lead;
   seguimientos: Seguimiento[];
   project: Project | null;
+  quotes: React.ReactNode;
 }
 
 export default function LeadDetailClient({
   lead,
   seguimientos,
   project,
+  quotes,
 }: LeadDetailClientProps) {
   const isClosed = lead.estado === "cerrado";
 
@@ -90,6 +92,8 @@ export default function LeadDetailClient({
         >
           <LeadInfo lead={lead} />
         </PageSection>
+
+        {quotes}
 
         {isClosed && (
           <PageSection
