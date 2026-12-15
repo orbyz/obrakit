@@ -36,7 +36,7 @@ function sectionTable(section: PresentedQuote["sections"][number]): Content {
       widths: ["*", 54, 60, 86, 86],
       body: [
         [{ text: section.title, fontSize: 11, bold: true, colSpan: 5, fillColor: "#E8EDF4" }, {}, {}, {}, {}],
-        ["Partida", "Cantidad", "Unidad", "Precio unitario", "Importe"].map((text, index) => ({
+        ["Concepto", "Cantidad", "Unidad", "Precio unitario", "Importe"].map((text, index) => ({
           text, bold: true, color: muted, fillColor: "#F6F8FB",
           alignment: index > 2 ? "right" : "left",
         })),
@@ -86,7 +86,7 @@ export async function generateQuotePdf(quote: PresentedQuote): Promise<Buffer> {
         margin: [0, 0, 0, 18],
       },
       ...quote.sections.map(sectionTable),
-      ...(quote.sections.length === 0 ? [{ text: "El presupuesto todavía no tiene partidas.", color: muted }] : []),
+      ...(quote.sections.length === 0 ? [{ text: "El presupuesto todavía no tiene conceptos.", color: muted }] : []),
       {
         unbreakable: true,
         margin: [0, 12, 0, 0],

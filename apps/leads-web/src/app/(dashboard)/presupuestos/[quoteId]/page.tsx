@@ -54,14 +54,14 @@ export default async function QuotePreviewPage({ params }: { params: Promise<{ q
             {quote.address && <p>{quote.address}</p>}
           </div>
 
-          {quote.sections.length === 0 && <p className="text-sm text-muted">El presupuesto todavía no tiene partidas.</p>}
+          {quote.sections.length === 0 && <p className="text-sm text-muted">El presupuesto todavía no tiene conceptos.</p>}
           {quote.sections.map((section) => (
             <section key={section.id} className="mb-6">
               <h2 className="mb-2 break-words text-base font-semibold text-text">{section.title}</h2>
               <Table size="sm" aria-label={section.title}>
                 <TableHeader>
                   <TableRow>
-                    <TableHead size="sm">Partida</TableHead>
+                    <TableHead size="sm">Concepto</TableHead>
                     <TableHead size="sm">Cantidad</TableHead>
                     <TableHead size="sm">Unidad</TableHead>
                     <TableHead size="sm" className="text-right">Precio unitario</TableHead>

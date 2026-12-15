@@ -86,18 +86,18 @@ export function QuoteDraftEditor({
           </Field>
         </PageSection>
 
-        {draft.sections.map((section, index) => (
+        {draft.sections.map((section) => (
           <PageSection
             key={section.id}
-            title={`Capítulo ${index + 1}`}
+            title={section.title.trim() || "Tipo de trabajo"}
             actions={
               <Button variant="outline" size="sm" onClick={() => changeDraft({ ...draft, sections: draft.sections.filter(({ id }) => id !== section.id) })}>
-                Quitar capítulo
+                Quitar tipo de trabajo
               </Button>
             }
           >
-            <Field label="Nombre del capítulo">
-              <Input required maxLength={150} value={section.title} onChange={(event) => changeDraft({
+            <Field label="Nombre del tipo de trabajo">
+              <Input required maxLength={150} placeholder="Ej. Pintura" value={section.title} onChange={(event) => changeDraft({
                 ...draft,
                 sections: draft.sections.map((entry) => entry.id === section.id ? { ...entry, title: event.target.value } : entry),
               })} />
@@ -105,8 +105,8 @@ export function QuoteDraftEditor({
             <ul className="my-4 space-y-3">
               {section.items.map((item) => (
                 <li key={item.id} className="grid items-end gap-3 rounded-lg border border-border p-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,3fr)_repeat(3,minmax(0,1fr))_auto]">
-                  <Field label="Descripción">
-                    <Input required maxLength={2000} value={item.description} onChange={(event) => changeItem(section.id, item.id, { description: event.target.value })} />
+                  <Field label="Descripción del concepto">
+                    <Input required maxLength={2000} placeholder="Ej. Pintar paredes del salón" value={item.description} onChange={(event) => changeItem(section.id, item.id, { description: event.target.value })} />
                   </Field>
                   <Field label="Unidad">
                     <Input required maxLength={20} value={item.unit} onChange={(event) => changeItem(section.id, item.id, { unit: event.target.value })} />
@@ -123,7 +123,7 @@ export function QuoteDraftEditor({
                       ? { ...entry, items: entry.items.filter(({ id }) => id !== item.id) }
                       : entry),
                   })}>
-                    Quitar partida
+                    Quitar concepto
                   </Button>
                 </li>
               ))}
@@ -134,7 +134,7 @@ export function QuoteDraftEditor({
                 ? { ...entry, items: [...entry.items, { id: crypto.randomUUID(), description: "", unit: "ud", quantity: "1", unit_price: "0" }] }
                 : entry),
             })}>
-              Añadir partida
+              Añadir concepto
             </Button>
           </PageSection>
         ))}
@@ -142,7 +142,7 @@ export function QuoteDraftEditor({
         <Button variant="outline" onClick={() => changeDraft({
           ...draft, sections: [...draft.sections, { id: crypto.randomUUID(), title: "", items: [] }],
         })}>
-          Añadir capítulo
+          Añadir tipo de trabajo
         </Button>
 
         <PageSection title="Resumen">

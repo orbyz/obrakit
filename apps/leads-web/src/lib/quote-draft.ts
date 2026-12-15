@@ -34,10 +34,10 @@ export const quoteDraftSchema = z.object({
   discount_percent: percent,
   tax_percent: percent,
   sections: z.array(z.object({
-    title: z.string().trim().min(1, "Escribe el nombre del capítulo.").max(150),
+    title: z.string().trim().min(1, "Escribe el nombre del tipo de trabajo.").max(150),
     items: z.array(z.object({
-      description: z.string().trim().min(1, "Escribe la descripción de la partida.").max(2000),
-      unit: z.string().trim().min(1, "Escribe la unidad de la partida.").max(20),
+      description: z.string().trim().min(1, "Describe el concepto.").max(2000),
+      unit: z.string().trim().min(1, "Indica la unidad del concepto.").max(20),
       quantity: decimal(9, 3).refine((value) => Number(value) > 0, "La cantidad debe ser mayor que cero."),
       unit_price: decimal(10, 2),
     })),
