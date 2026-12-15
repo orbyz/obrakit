@@ -99,13 +99,15 @@ export default function LeadDetailClient({
 
         {quotes}
 
-        {isClosed && (project || !acceptedQuoteId) && (
+        {isClosed && (
           <PageSection
             title="Conversión a obra"
             description={
               project
                 ? "Esta oportunidad ya se ha convertido en una obra."
-                : "Genera la obra para continuar con su gestión operativa."
+                : acceptedQuoteId
+                  ? "Genera la obra con el presupuesto que aceptó el cliente."
+                  : "Genera la obra para continuar con su gestión operativa."
             }
           >
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

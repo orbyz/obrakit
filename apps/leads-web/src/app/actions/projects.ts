@@ -365,13 +365,14 @@ export async function generateProjectFromLeadAction(
     };
   }
 
-  const { data: existingProject, error: existingProjectError } =
-    await admin
-      .from("projects")
-      .select("id")
-      .eq("lead_id", lead.id)
-      .eq("tenant_id", tenantId)
-      .maybeSingle();
+  const findProject = () => admin
+    .from("projects")
+    .select("id")
+    .eq("lead_id", lead.id)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+
+  const { data: existingProject, error: existingProjectError } = await findProject();
 
   if (existingProjectError) {
     return {
@@ -382,8 +383,8 @@ export async function generateProjectFromLeadAction(
 
   if (existingProject) {
     return {
-      success: false,
-      message: "Este lead ya tiene una obra generada.",
+      success: true,
+      message: "Esta oportunidad ya tiene una obra generada.",
       projectId: existingProject.id,
     };
   }
@@ -395,12 +396,10 @@ export async function generateProjectFromLeadAction(
     .eq("status", "accepted")
     .maybeSingle();
 
-  if (quoteError || acceptedQuote) {
+  if (quoteError) {
     return {
       success: false,
-      message: quoteError
-        ? "No se pudo comprobar el presupuesto aprobado."
-        : "La conversión a obra de este presupuesto todavía no está disponible.",
+      message: "No se pudo comprobar el presupuesto aprobado.",
     };
   }
 
@@ -435,6 +434,7 @@ export async function generateProjectFromLeadAction(
       planned_end_date: lead.fecha_fin_estimada,
 
       approved_budget: lead.importe_cerrado,
+      ...(acceptedQuote && { approved_quote_id: acceptedQuote.id }),
 
       actual_start_date: null,
       actual_end_date: null,
@@ -446,10 +446,24 @@ export async function generateProjectFromLeadAction(
     .select("id")
     .single();
 
+  if (projectError?.code === "23505") {
+    const { data: createdProject } = await findProject();
+    if (createdProject) {
+      return {
+        success: true,
+        message: "Esta oportunidad ya tiene una obra generada.",
+        projectId: createdProject.id,
+      };
+    }
+  }
+
   if (projectError || !project) {
+    const missingQuoteLink = acceptedQuote && projectError?.code === "PGRST204";
     return {
       success: false,
-      message: "No se pudo generar la obra.",
+      message: missingQuoteLink
+        ? "Falta aplicar la migración que vincula el presupuesto con la obra."
+        : "No se pudo generar la obra.",
     };
   }
 
