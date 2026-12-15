@@ -43,7 +43,15 @@ export async function getQuoteRecord(quoteId: string, leadId?: string) {
   if (leadId !== undefined) query.eq("lead_id", leadId).eq("status", "draft");
 
   const { data, error } = await query.maybeSingle();
-  if (error) throw new Error("No se pudo cargar el presupuesto.");
+  if (error) {
+    if (process.env.NODE_ENV === "development") {
+      console.error("[Presupuestos] Supabase no pudo cargar el presupuesto", {
+        code: error.code,
+        message: error.message,
+      });
+    }
+    throw new Error("No se pudo cargar el presupuesto.");
+  }
   if (!data) return null;
 
   data.quote_sections.sort((a, b) => a.position - b.position);
