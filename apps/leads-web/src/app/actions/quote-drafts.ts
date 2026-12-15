@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { quoteDraftSchema, type DraftQuote } from "@/lib/quote-draft";
+import { quoteDraftSchema, readQuoteEstimate, type DraftQuote } from "@/lib/quote-draft";
 import { getQuoteBusiness, getQuoteRecord } from "@/lib/quote-records";
 import { requireActiveSubscription } from "@/lib/subscription/access";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -34,6 +34,7 @@ export async function getQuoteDraft(leadId: string, quoteId: string) {
     title: data.title,
     discount_percent: String(data.discount_percent),
     tax_percent: String(data.tax_percent),
+    estimate: readQuoteEstimate(data),
     sections: data.quote_sections.map((section) => ({
       id: section.id,
       title: section.title,
@@ -141,6 +142,7 @@ export async function copyQuoteToDraft(quoteId: string, newId: string): Promise<
     title: source.title,
     discount_percent: String(source.discount_percent),
     tax_percent: String(source.tax_percent),
+    estimate: readQuoteEstimate(source),
     sections: source.quote_sections.map((section) => ({
       id: section.id,
       title: section.title,

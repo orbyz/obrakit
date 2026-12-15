@@ -8,13 +8,16 @@ import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/forms/Alert";
 import { Input } from "@/components/ui/forms/Input";
 import { PageSection } from "@/components/ui/page-section/PageSection";
-import { formatQuoteAmount, previewDraftTotals, type DraftItem, type DraftQuote } from "@/lib/quote-draft";
+import { emptyQuoteEstimate, formatQuoteAmount, previewDraftTotals, type DraftItem, type DraftQuote } from "@/lib/quote-draft";
+
+import { QuoteEstimateSection } from "./QuoteEstimateSection";
 
 const emptyDraft: DraftQuote = {
   title: "",
   discount_percent: "0",
   tax_percent: "0",
   sections: [],
+  estimate: emptyQuoteEstimate,
 };
 
 const fieldLabel = "block space-y-1 text-sm font-medium text-text";
@@ -166,6 +169,11 @@ export function QuoteDraftEditor({
             <div className="font-semibold"><dt>Total</dt><dd>{formatQuoteAmount(totals.total)}</dd></div>
           </dl>
         </PageSection>
+        <QuoteEstimateSection
+          estimate={draft.estimate ?? emptyQuoteEstimate}
+          netSales={totals.netSales}
+          onChange={(estimate) => changeDraft({ ...draft, estimate })}
+        />
       </fieldset>
 
       {message && (

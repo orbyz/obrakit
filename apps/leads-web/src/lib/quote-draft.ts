@@ -14,11 +14,28 @@ export interface DraftSection {
   items: DraftItem[];
 }
 
+export interface QuoteEstimate {
+  estimated_material_cost: string;
+  estimated_labor_cost: string;
+  estimated_other_cost: string;
+  contingency_percent: string;
+  target_margin_percent: string;
+}
+
+export const emptyQuoteEstimate: QuoteEstimate = {
+  estimated_material_cost: "",
+  estimated_labor_cost: "",
+  estimated_other_cost: "",
+  contingency_percent: "0",
+  target_margin_percent: "",
+};
+
 export interface DraftQuote {
   title: string;
   discount_percent: string;
   tax_percent: string;
   sections: DraftSection[];
+  estimate?: QuoteEstimate;
 }
 
 function decimal(integerDigits: number, precision: number) {
@@ -29,10 +46,33 @@ function decimal(integerDigits: number, precision: number) {
 
 const percent = decimal(3, 2).refine((value) => Number(value) <= 100, "Introduce un porcentaje entre 0 y 100.");
 
+const blankAmount = z.literal("").transform(() => null);
+const costAmount = z.union([decimal(9, 2), blankAmount]);
+const targetMargin = decimal(3, 2).refine((value) => Number(value) < 100, "El margen objetivo debe ser inferior al 100 %.");
+
+export const quoteEstimateSchema = z.object({
+  estimated_material_cost: costAmount,
+  estimated_labor_cost: costAmount,
+  estimated_other_cost: costAmount,
+  contingency_percent: z.union([percent, z.literal("").transform(() => "0")]),
+  target_margin_percent: z.union([targetMargin, blankAmount]),
+});
+
+export function readQuoteEstimate(record: Partial<Record<keyof QuoteEstimate, string | number | null>>): QuoteEstimate {
+  return {
+    estimated_material_cost: String(record.estimated_material_cost ?? ""),
+    estimated_labor_cost: String(record.estimated_labor_cost ?? ""),
+    estimated_other_cost: String(record.estimated_other_cost ?? ""),
+    contingency_percent: String(record.contingency_percent ?? 0),
+    target_margin_percent: String(record.target_margin_percent ?? ""),
+  };
+}
+
 export const quoteDraftSchema = z.object({
   title: z.string().trim().min(1, "Escribe el título del presupuesto.").max(200),
   discount_percent: percent,
   tax_percent: percent,
+  estimate: quoteEstimateSchema.optional(),
   sections: z.array(z.object({
     title: z.string().trim().min(1, "Escribe el nombre del tipo de trabajo.").max(150),
     items: z.array(z.object({
@@ -84,6 +124,37 @@ export function previewDraftTotals(draft: DraftQuote) {
     subtotal: Number(subtotal) / 100,
     discount: Number(discount) / 100,
     tax: Number(tax) / 100,
+    netSales: Number(base) / 100,
     total: Number(base + tax) / 100,
+  };
+}
+
+export function previewQuoteEstimate(estimate: QuoteEstimate, netSales: number) {
+  const validated = quoteEstimateSchema.safeParse(estimate);
+  if (!validated.success) return null;
+
+  const values = validated.data;
+  const costs = [values.estimated_material_cost, values.estimated_labor_cost, values.estimated_other_cost];
+  if (costs.every((value) => value === null)) return null;
+
+  const directCost = costs.reduce((total, cost) => total + scaledInteger(cost ?? "0", 2), BigInt(0));
+  const contingency = roundRatio(directCost * scaledInteger(values.contingency_percent, 2), 10000);
+  const estimatedCost = directCost + contingency;
+  const sales = BigInt(Math.round(netSales * 100));
+  const expectedProfit = sales - estimatedCost;
+  const targetMarginPercent = values.target_margin_percent === null ? null : Number(values.target_margin_percent);
+  const targetDivisor = values.target_margin_percent === null
+    ? null
+    : BigInt(10000) - scaledInteger(values.target_margin_percent, 2);
+
+  return {
+    directCost: Number(directCost) / 100,
+    contingency: Number(contingency) / 100,
+    contingencyPercent: Number(values.contingency_percent),
+    estimatedCost: Number(estimatedCost) / 100,
+    expectedProfit: Number(expectedProfit) / 100,
+    expectedMargin: sales > 0 ? Number(expectedProfit) / Number(sales) : null,
+    targetMarginPercent,
+    targetPrice: targetDivisor === null ? null : Number((estimatedCost * BigInt(10000) + targetDivisor - BigInt(1)) / targetDivisor) / 100,
   };
 }

@@ -3,10 +3,12 @@ import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
 
 import { getLeadById } from "@/app/actions/leads";
+import { QuoteEstimateSection } from "@/components/quotes/QuoteEstimateSection";
 import { QuoteStatusBadge } from "@/components/quotes/QuoteStatusBadge";
 import { QuoteWorkflow } from "@/components/quotes/QuoteWorkflow";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table/Table";
+import { readQuoteEstimate } from "@/lib/quote-draft";
 import { presentQuote } from "@/lib/quote-presentation";
 import { getQuoteDocument } from "@/lib/quote-records";
 
@@ -16,6 +18,8 @@ export default async function QuotePreviewPage({ params }: { params: Promise<{ q
   if (!document) notFound();
 
   const quote = presentQuote(document);
+  const estimate = readQuoteEstimate(document.quote);
+  const hasEstimate = [estimate.estimated_material_cost, estimate.estimated_labor_cost, estimate.estimated_other_cost].some(Boolean);
   const leadId = document.quote.lead_id;
   const lead = leadId ? await getLeadById(leadId) : null;
   const canAdvance = lead && lead.estado !== "cerrado";
@@ -108,6 +112,16 @@ export default async function QuotePreviewPage({ params }: { params: Promise<{ q
           </dl>
         </article>
       </Card>
+
+      {hasEstimate && (
+        <details className="mt-5">
+          <summary className="mb-3 cursor-pointer text-sm font-medium text-text">Ver estimación interna</summary>
+          <QuoteEstimateSection
+            estimate={estimate}
+            netSales={Number(document.quote.subtotal) - Number(document.quote.discount_amount)}
+          />
+        </details>
+      )}
     </div>
   );
 }

@@ -52,6 +52,8 @@ export async function getQuoteRecord(quoteId: string, leadId?: string) {
       id, lead_id, title, revision, status, updated_at, document_date, business_snapshot,
       client_name, site_address,
       discount_percent, tax_percent, subtotal, discount_amount, tax_amount, total,
+      estimated_material_cost, estimated_labor_cost, estimated_other_cost,
+      contingency_percent, target_margin_percent,
       quote_sections (
         id, title, position,
         quote_items (id, description, unit, quantity, unit_price, line_total, position)
