@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { listOpportunityQuotes } from "@/app/actions/quote-drafts";
 import { getLeadById } from "@/app/actions/leads";
 import { getSeguimientos } from "@/app/actions/seguimientos";
 import { getProjectByLeadId } from "@/app/actions/projects";
@@ -20,10 +21,11 @@ interface LeadDetailPageProps {
 
 export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   const { id } = await params;
-  const [lead, seguimientos, project] = await Promise.all([
+  const [lead, seguimientos, project, quoteResult] = await Promise.all([
     getLeadById(id),
     getSeguimientos(id),
     getProjectByLeadId(id),
+    listOpportunityQuotes(id),
   ]);
 
   if (!lead) notFound();
@@ -70,7 +72,9 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
         lead={lead}
         seguimientos={seguimientos}
         project={project}
-        quotes={<QuoteDraftsSection leadId={lead.id} />}
+        hasQuotes={quoteResult.error || quoteResult.quotes.length > 0}
+        acceptedQuoteId={quoteResult.quotes.find((quote) => quote.status === "accepted")?.id}
+        quotes={<QuoteDraftsSection leadId={lead.id} closed={lead.estado === "cerrado"} result={quoteResult} />}
       />
     </div>
   );

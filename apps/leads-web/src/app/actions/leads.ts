@@ -270,7 +270,7 @@ export async function updateLeadAction(
     origen: formData.get("origen") as string,
     estado: formData.get("estado") as string,
     importe_ofertado: formData.get("importe_ofertado") as string,
-    importe_cerrado: formData.get("importe_cerrado") as string,
+    importe_cerrado: formData.get("importe_cerrado")?.toString(),
     motivo_perdida: formData.get("motivo_perdida") as string,
     notas: formData.get("notas") as string,
     fecha_inicio: formData.get("fecha_inicio") as string,
@@ -313,9 +313,9 @@ export async function updateLeadAction(
       importe_ofertado: parsed.data.importe_ofertado
         ? parseFloat(parsed.data.importe_ofertado)
         : null,
-      importe_cerrado: parsed.data.importe_cerrado
-        ? parseFloat(parsed.data.importe_cerrado)
-        : null,
+      ...(parsed.data.importe_cerrado !== undefined && {
+        importe_cerrado: parsed.data.importe_cerrado ? Number(parsed.data.importe_cerrado) : null,
+      }),
       motivo_perdida: parsed.data.motivo_perdida || null,
       notas: parsed.data.notas || null,
       fecha_inicio: parsed.data.fecha_inicio || null,
@@ -328,7 +328,7 @@ export async function updateLeadAction(
     .eq("tenant_id", tenantId)
 
   if (error) {
-    return { error: "Error al actualizar el lead", success: false };
+    return { error: error.code === "P0001" ? error.message : "Error al actualizar el lead", success: false };
   }
 
   revalidatePath(`/leads/${id}`);
@@ -378,4 +378,38 @@ export async function extenderPlazoAction(
 
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
+}
+
+export async function updateClosedLeadContactAction(
+  id: string,
+  _prevState: UpdateLeadState,
+  formData: FormData,
+): Promise<UpdateLeadState> {
+  const name = z.string().trim().min(2, "El nombre es obligatorio").safeParse(formData.get("nombre"));
+  if (!name.success) return { error: name.error.issues[0].message, success: false };
+
+  const tenantId = await getMyTenantId();
+  if (!tenantId) return { error: "No se pudo identificar el negocio.", success: false };
+
+  const subscription = await requireActiveSubscription();
+  if (!subscription.allowed) return { error: subscription.error, success: false };
+
+  const { data, error } = await createAdminClient().from("leads")
+    .update({
+      nombre: name.data,
+      telefono: String(formData.get("telefono") ?? "").trim() || null,
+      email: String(formData.get("email") ?? "").trim() || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .eq("tenant_id", tenantId)
+    .eq("estado", "cerrado")
+    .select("id")
+    .maybeSingle();
+
+  if (error || !data) return { error: "No se pudieron guardar los datos de contacto.", success: false };
+
+  revalidatePath(`/leads/${id}`);
+  revalidatePath("/leads");
+  return { error: null, success: true };
 }

@@ -388,6 +388,22 @@ export async function generateProjectFromLeadAction(
     };
   }
 
+  const { data: acceptedQuote, error: quoteError } = await admin.from("quotes")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("lead_id", leadId)
+    .eq("status", "accepted")
+    .maybeSingle();
+
+  if (quoteError || acceptedQuote) {
+    return {
+      success: false,
+      message: quoteError
+        ? "No se pudo comprobar el presupuesto aprobado."
+        : "La conversión a obra de este presupuesto todavía no está disponible.",
+    };
+  }
+
   const projectCapacity = await requireProjectCapacity();
 
   if (!projectCapacity.allowed) {

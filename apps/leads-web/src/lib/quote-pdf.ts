@@ -43,6 +43,7 @@ function sectionTable(section: PresentedQuote["sections"][number]): Content {
         ...section.items.map((item) => [
           item.description, item.quantity, item.unit, numeric(item.unitPrice), numeric(item.amount),
         ]),
+        [{ text: "Subtotal", colSpan: 4, alignment: "right", bold: true }, {}, {}, {}, numeric(section.subtotal)],
       ],
     },
   };
@@ -50,7 +51,7 @@ function sectionTable(section: PresentedQuote["sections"][number]): Content {
 
 export async function generateQuotePdf(quote: PresentedQuote): Promise<Buffer> {
   const definition: TDocumentDefinitions = {
-    info: { title: quote.title, author: quote.business.name, subject: "Presupuesto · Borrador" },
+    info: { title: quote.title, author: quote.business.name, subject: quote.isDraft ? "Presupuesto · Borrador" : "Presupuesto" },
     pageSize: "A4",
     pageMargins: [38, 42, 38, 44],
     defaultStyle: { font: "Roboto", fontSize: 10, color: ink, lineHeight: 1.15 },
@@ -65,7 +66,7 @@ export async function generateQuotePdf(quote: PresentedQuote): Promise<Buffer> {
       {
         columns: [
           { width: "*", stack: [
-            { text: "PRESUPUESTO · BORRADOR", bold: true, color: muted, fontSize: 9, margin: [0, 0, 0, 6] },
+            { text: quote.isDraft ? "PRESUPUESTO · BORRADOR" : "PRESUPUESTO", bold: true, color: muted, fontSize: 9, margin: [0, 0, 0, 6] },
             { text: quote.title, fontSize: 20, bold: true, margin: [0, 0, 0, 7] },
             { text: quote.date, color: muted },
           ] },

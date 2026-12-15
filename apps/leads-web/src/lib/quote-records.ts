@@ -10,7 +10,7 @@ export async function listBusinessQuotes(page: number, pageSize: number) {
   const supabase = await createClient();
   const offset = (page - 1) * pageSize;
   const { data, error, count } = await supabase.from("quotes")
-    .select("id, lead_id, title, client_name, total, status, updated_at", { count: "exact" })
+    .select("id, title, client_name, total, status, updated_at", { count: "exact" })
     .eq("tenant_id", tenantId)
     .order("updated_at", { ascending: false })
     .order("id")
@@ -29,7 +29,8 @@ export async function getQuoteRecord(quoteId: string, leadId?: string) {
   const supabase = await createClient();
   const query = supabase.from("quotes")
     .select(`
-      id, lead_id, title, revision, status, updated_at, client_name, site_address,
+      id, lead_id, title, revision, status, updated_at, document_date, business_snapshot,
+      client_name, site_address,
       discount_percent, tax_percent, subtotal, discount_amount, tax_amount, total,
       quote_sections (
         id, title, position,
@@ -53,17 +54,14 @@ export async function getQuoteRecord(quoteId: string, leadId?: string) {
   return data;
 }
 
-export async function getQuoteDocument(quoteId: string) {
-  const quote = await getQuoteRecord(quoteId);
-  if (!quote) return null;
-
+export async function getQuoteBusiness() {
   const tenant = await getCurrentTenant();
   if (!tenant) return null;
 
   const name = tenant.nombre_comercial?.trim() || tenant.nombre_legal?.trim() || tenant.nombre;
   const legalName = tenant.nombre_legal?.trim();
   const locality = [tenant.codigo_postal, tenant.ciudad].filter(Boolean).join(" ");
-  const business = {
+  return {
     name: String(name),
     details: [
       legalName !== name ? legalName : null,
@@ -73,8 +71,17 @@ export async function getQuoteDocument(quoteId: string) {
       [tenant.email, tenant.telefono].filter(Boolean).join(" · "),
     ].filter((line): line is string => Boolean(line)),
   };
+}
 
-  return { quote, business };
+export async function getQuoteDocument(quoteId: string) {
+  const quote = await getQuoteRecord(quoteId);
+  if (!quote) return null;
+
+  const business = quote.status === "draft"
+    ? await getQuoteBusiness()
+    : quote.business_snapshot as NonNullable<Awaited<ReturnType<typeof getQuoteBusiness>>> | null;
+
+  return business ? { quote, business } : null;
 }
 
 export type QuoteDocument = NonNullable<Awaited<ReturnType<typeof getQuoteDocument>>>;

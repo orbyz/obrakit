@@ -128,14 +128,19 @@ export function QuoteDraftEditor({
                 </li>
               ))}
             </ul>
-            <Button variant="outline" size="sm" onClick={() => changeDraft({
-              ...draft,
-              sections: draft.sections.map((entry) => entry.id === section.id
-                ? { ...entry, items: [...entry.items, { id: crypto.randomUUID(), description: "", unit: "ud", quantity: "1", unit_price: "0" }] }
-                : entry),
-            })}>
-              Añadir concepto
-            </Button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Button variant="outline" size="sm" onClick={() => changeDraft({
+                ...draft,
+                sections: draft.sections.map((entry) => entry.id === section.id
+                  ? { ...entry, items: [...entry.items, { id: crypto.randomUUID(), description: "", unit: "ud", quantity: "1", unit_price: "0" }] }
+                  : entry),
+              })}>
+                Añadir concepto
+              </Button>
+              <p className="text-sm text-muted">
+                Subtotal del tipo de trabajo <strong className="ml-1 text-text tabular-nums">{formatQuoteAmount(totals.sectionTotals.get(section.id) ?? 0)}</strong>
+              </p>
+            </div>
           </PageSection>
         ))}
 

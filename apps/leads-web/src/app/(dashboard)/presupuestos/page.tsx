@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { Badge } from "@/components/ui/badge/Badge";
+import { QuoteStatusBadge } from "@/components/quotes/QuoteStatusBadge";
 import { Card } from "@/components/ui/card";
 import { Alert } from "@/components/ui/forms/Alert";
 import { PageHeader } from "@/components/ui/page-header/PageHeader";
@@ -52,7 +52,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Promi
                     </Link>
                   </TableCell>
                   <TableCell>{quote.client_name}</TableCell>
-                  <TableCell><Badge variant="neutral">Borrador</Badge></TableCell>
+                  <TableCell><QuoteStatusBadge status={quote.status} /></TableCell>
                   <TableCell>{date.format(new Date(quote.updated_at))}</TableCell>
                   <TableCell className="text-right font-medium tabular-nums">{formatQuoteAmount(Number(quote.total))}</TableCell>
                 </TableRow>

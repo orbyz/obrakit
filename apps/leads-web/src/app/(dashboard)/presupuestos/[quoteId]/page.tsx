@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge/Badge";
+import { getLeadById } from "@/app/actions/leads";
+import { QuoteStatusBadge } from "@/components/quotes/QuoteStatusBadge";
+import { QuoteWorkflow } from "@/components/quotes/QuoteWorkflow";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table/Table";
 import { presentQuote } from "@/lib/quote-presentation";
@@ -15,13 +17,16 @@ export default async function QuotePreviewPage({ params }: { params: Promise<{ q
 
   const quote = presentQuote(document);
   const leadId = document.quote.lead_id;
+  const lead = leadId ? await getLeadById(leadId) : null;
+  const canAdvance = lead && lead.estado !== "cerrado";
+  const status = document.quote.status;
 
   return (
     <div className="mx-auto max-w-5xl">
       <nav aria-label="Acciones del presupuesto" className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <Link href="/presupuestos" className="text-sm text-muted hover:text-text">← Presupuestos</Link>
         <div className="flex flex-wrap items-center gap-3">
-          {leadId && (
+          {leadId && canAdvance && status === "draft" && (
             <Link href={`/leads/${leadId}/presupuestos/${quoteId}`} className="text-sm font-medium text-text hover:underline">
               Editar borrador
             </Link>
@@ -32,12 +37,21 @@ export default async function QuotePreviewPage({ params }: { params: Promise<{ q
         </div>
       </nav>
 
+      {canAdvance && status !== "accepted" && (
+        <QuoteWorkflow key={status} leadId={lead.id} quoteId={quoteId} revision={document.quote.revision} status={status} total={quote.total} />
+      )}
+      {status === "accepted" && leadId && (
+        <p className="mb-5 text-sm text-text">
+          Aceptación registrada. <Link className="font-medium underline" href={`/leads/${leadId}`}>Ver oportunidad cerrada</Link>
+        </p>
+      )}
+
       <Card className="overflow-hidden p-0">
         <article className="border-t-4 border-primary p-4 sm:p-8">
           <header className="grid gap-5 border-b border-border pb-6 sm:grid-cols-2">
             <div className="min-w-0">
               <div className="mb-2 flex flex-wrap items-center gap-2 text-sm text-muted">
-                <span>Presupuesto</span><Badge variant="neutral">Borrador</Badge>
+                <span>Presupuesto</span><QuoteStatusBadge status={status} />
               </div>
               <h1 className="break-words text-2xl font-bold text-text sm:text-3xl">{quote.title}</h1>
               <p className="mt-2 text-sm text-muted">{quote.date}</p>
@@ -80,6 +94,7 @@ export default async function QuotePreviewPage({ params }: { params: Promise<{ q
                   ))}
                 </TableBody>
               </Table>
+              <p className="mt-2 text-right text-sm font-medium text-text">Subtotal {section.subtotal}</p>
             </section>
           ))}
 

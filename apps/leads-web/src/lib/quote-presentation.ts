@@ -9,13 +9,15 @@ export function presentQuote({ quote, business }: QuoteDocument) {
   return {
     id: quote.id,
     title: quote.title,
+    isDraft: quote.status === "draft",
     clientName: quote.client_name,
     address: quote.site_address,
     business,
-    date: date.format(new Date(quote.updated_at)),
+    date: date.format(new Date(quote.document_date ?? quote.updated_at)),
     sections: quote.quote_sections.filter((section) => section.quote_items.length > 0).map((section) => ({
       id: section.id,
       title: section.title,
+      subtotal: formatQuoteAmount(section.quote_items.reduce((cents, item) => cents + Math.round(Number(item.line_total) * 100), 0) / 100),
       items: section.quote_items.map((item) => ({
         id: item.id,
         description: item.description,

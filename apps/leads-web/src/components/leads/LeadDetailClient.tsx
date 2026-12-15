@@ -26,6 +26,8 @@ interface LeadDetailClientProps {
   seguimientos: Seguimiento[];
   project: Project | null;
   quotes: React.ReactNode;
+  hasQuotes: boolean;
+  acceptedQuoteId?: string;
 }
 
 export default function LeadDetailClient({
@@ -33,6 +35,8 @@ export default function LeadDetailClient({
   seguimientos,
   project,
   quotes,
+  hasQuotes,
+  acceptedQuoteId,
 }: LeadDetailClientProps) {
   const isClosed = lead.estado === "cerrado";
 
@@ -87,15 +91,15 @@ export default function LeadDetailClient({
         </PageSection>
 
         <PageSection
-          title="Cliente y oportunidad"
-          description="Actualiza los datos de contacto y comerciales."
+          title={isClosed ? "Datos de contacto" : "Cliente y oportunidad"}
+          description={isClosed ? "El acuerdo comercial queda guardado. Puedes actualizar el nombre, el teléfono y el correo." : "Actualiza los datos de contacto y comerciales."}
         >
-          <LeadInfo lead={lead} />
+          <LeadInfo key={lead.estado} lead={lead} hasQuotes={hasQuotes} />
         </PageSection>
 
         {quotes}
 
-        {isClosed && (
+        {isClosed && (project || !acceptedQuoteId) && (
           <PageSection
             title="Conversión a obra"
             description={

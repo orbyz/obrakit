@@ -65,17 +65,22 @@ function roundRatio(amount: bigint, divisor: number) {
 }
 
 export function previewDraftTotals(draft: DraftQuote) {
+  const sectionTotals = new Map<string, number>();
   let subtotal = BigInt(0);
   for (const section of draft.sections) {
+    let sectionSubtotal = BigInt(0);
     for (const item of section.items) {
-      subtotal += roundRatio(scaledInteger(item.quantity, 3) * scaledInteger(item.unit_price, 2), 1000);
+      sectionSubtotal += roundRatio(scaledInteger(item.quantity, 3) * scaledInteger(item.unit_price, 2), 1000);
     }
+    sectionTotals.set(section.id, Number(sectionSubtotal) / 100);
+    subtotal += sectionSubtotal;
   }
 
   const discount = roundRatio(subtotal * scaledInteger(draft.discount_percent, 2), 10000);
   const base = subtotal - discount;
   const tax = roundRatio(base * scaledInteger(draft.tax_percent, 2), 10000);
   return {
+    sectionTotals,
     subtotal: Number(subtotal) / 100,
     discount: Number(discount) / 100,
     tax: Number(tax) / 100,

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { getLeadById } from "@/app/actions/leads";
 import { getQuoteDraft } from "@/app/actions/quote-drafts";
@@ -16,8 +16,9 @@ export default async function QuoteDraftPage({
   if (!lead) notFound();
 
   const isNew = quoteId === "nuevo";
+  if (lead.estado === "cerrado") redirect(isNew ? `/leads/${id}` : `/presupuestos/${quoteId}`);
   const saved = isNew ? null : await getQuoteDraft(id, quoteId);
-  if (!isNew && !saved) notFound();
+  if (!isNew && !saved) redirect(`/presupuestos/${quoteId}`);
 
   const clientName = saved?.clientName ?? lead.nombre;
   const address = saved ? saved.address : lead.direccion;
