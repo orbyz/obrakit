@@ -135,7 +135,7 @@ export function Sidebar({ email }: SidebarProps) {
             href="/presupuestos"
             label="Presupuestos"
             icon={<FileText size={18} />}
-            disabled
+            onNavigate={closeSidebar}
           />
 
           <SidebarLink

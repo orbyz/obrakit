@@ -28,6 +28,11 @@ export default async function QuoteDraftPage({
         ← Volver a la oportunidad
       </Link>
       <PageHeader
+        actions={saved && (
+          <Link href={`/presupuestos/${quoteId}`} className="inline-flex h-11 items-center rounded-lg border border-border px-4 text-sm font-medium text-text hover:bg-surface-muted">
+            Vista para el cliente
+          </Link>
+        )}
         title={isNew ? "Crear presupuesto" : "Editar presupuesto"}
         description={address ? `${clientName} · ${address}` : clientName}
       />
