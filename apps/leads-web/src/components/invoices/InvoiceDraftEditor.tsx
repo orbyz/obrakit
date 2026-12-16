@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { saveInvoiceDraft } from "@/app/actions/invoice-drafts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Alert, Input, Label, Select, Textarea } from "@/components/ui/forms";
+import { Alert, Input, Label, Textarea } from "@/components/ui/forms";
 import { PageSection } from "@/components/ui/page-section/PageSection";
 import { toast } from "@/components/ui/toast/toast";
 import {
@@ -16,6 +16,7 @@ import {
   maxInvoiceLines,
   type InvoiceDraft,
   type InvoiceDraftLine,
+  type InvoiceOriginSelection,
 } from "@/lib/invoice-draft";
 
 type DraftField = Exclude<keyof InvoiceDraft, "lines">;
@@ -25,6 +26,7 @@ interface Props {
   initialDraft: InvoiceDraft;
   initialRevision: number | null;
   canEdit: boolean;
+  source?: InvoiceOriginSelection;
 }
 
 export function InvoiceDraftEditor({
@@ -32,6 +34,7 @@ export function InvoiceDraftEditor({
   initialDraft,
   initialRevision,
   canEdit,
+  source,
 }: Props) {
   const router = useRouter();
   const [draft, setDraft] = useState(initialDraft);
@@ -39,9 +42,16 @@ export function InvoiceDraftEditor({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const validLines = invoiceDraftSchema.shape.lines.safeParse(draft.lines);
-  const totals = validLines.success
-    ? calculateInvoiceDraft({ lines: validLines.data })
-    : null;
+  const discount = invoiceDraftSchema.shape.discountPercent.safeParse(
+    draft.discountPercent,
+  );
+  const totals =
+    validLines.success && discount.success
+      ? calculateInvoiceDraft({
+          lines: validLines.data,
+          discountPercent: discount.data,
+        })
+      : null;
 
   function changeField(name: DraftField, value: string) {
     setDraft((current) => ({ ...current, [name]: value }));
@@ -62,6 +72,7 @@ export function InvoiceDraftEditor({
       description: "",
       quantity: "1",
       unitPrice: "0",
+      unit: "",
       vatRate: "21",
     };
     setDraft((current) => ({ ...current, lines: [...current.lines, line] }));
@@ -93,6 +104,7 @@ export function InvoiceDraftEditor({
           id,
           revision,
           draft: validDraft.data,
+          source,
         });
         if ("error" in result) {
           setError(result.error);
@@ -125,7 +137,15 @@ export function InvoiceDraftEditor({
           type={type}
           maxLength={maxLength}
           value={draft[name]}
-          onChange={(event) => changeField(name, event.target.value)}
+          inputMode={name === "discountPercent" ? "decimal" : undefined}
+          onChange={(event) =>
+            changeField(
+              name,
+              name === "discountPercent"
+                ? event.target.value.replace(",", ".")
+                : event.target.value,
+            )
+          }
         />
       </div>
     );
@@ -140,8 +160,8 @@ export function InvoiceDraftEditor({
           <div className="space-y-4">
             <PageSection title="Cliente" actions={<Badge>Borrador</Badge>}>
               <div className="grid gap-4 sm:grid-cols-2">
-                {field("title", "Título del borrador", 160)}
-                {field("clientName", "Nombre o razón social", 150)}
+                {field("title", "Título del borrador", 200)}
+                {field("clientName", "Nombre o razón social", 240)}
                 {field("clientTaxId", "NIF del cliente", 30)}
                 {field("clientAddress", "Domicilio fiscal", 240)}
               </div>
@@ -177,13 +197,13 @@ export function InvoiceDraftEditor({
                         }
                       />
                     </div>
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-2">
                         <Label htmlFor={`quantity-${line.id}`}>Cantidad</Label>
                         <Input
                           id={`quantity-${line.id}`}
                           inputMode="decimal"
-                          maxLength={10}
+                          maxLength={13}
                           value={line.quantity}
                           onChange={(event) =>
                             updateLine(line.id, {
@@ -199,7 +219,7 @@ export function InvoiceDraftEditor({
                         <Input
                           id={`price-${line.id}`}
                           inputMode="decimal"
-                          maxLength={10}
+                          maxLength={13}
                           value={line.unitPrice}
                           onChange={(event) =>
                             updateLine(line.id, {
@@ -209,21 +229,29 @@ export function InvoiceDraftEditor({
                         />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor={`vat-${line.id}`}>IVA</Label>
-                        <Select
+                        <Label htmlFor={`unit-${line.id}`}>Unidad</Label>
+                        <Input
+                          id={`unit-${line.id}`}
+                          maxLength={20}
+                          value={line.unit}
+                          onChange={(event) =>
+                            updateLine(line.id, { unit: event.target.value })
+                          }
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor={`vat-${line.id}`}>IVA (%)</Label>
+                        <Input
                           id={`vat-${line.id}`}
+                          inputMode="decimal"
+                          maxLength={6}
                           value={line.vatRate}
                           onChange={(event) =>
                             updateLine(line.id, {
-                              vatRate: event.target
-                                .value as InvoiceDraftLine["vatRate"],
+                              vatRate: event.target.value.replace(",", "."),
                             })
                           }
-                        >
-                          <option value="21">21 %</option>
-                          <option value="10">10 %</option>
-                          <option value="4">4 %</option>
-                        </Select>
+                        />
                       </div>
                     </div>
                     {canEdit && (
@@ -254,7 +282,16 @@ export function InvoiceDraftEditor({
             <div className="space-y-4">
               {field("operationDate", "Fecha de la operación", 10, "date")}
               {field("dueDate", "Vencimiento previsto", 10, "date")}
+              {field("discountPercent", "Descuento (%)", 6)}
               <dl className="space-y-2 border-t pt-4 text-sm">
+                {totals && totals.discountCents > BigInt(0) && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt>Descuento aplicado</dt>
+                    <dd className="tabular-nums">
+                      −{formatInvoiceCents(totals.discountCents)}
+                    </dd>
+                  </div>
+                )}
                 <div className="flex items-baseline justify-between gap-2">
                   <dt>Base imponible</dt>
                   <dd className="tabular-nums">

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { invoiceDraftSchema } from "@/lib/invoice-draft";
+import { storedInvoiceDraftSchema } from "@/lib/invoice-draft";
 import { createClient } from "@/lib/supabase/server";
 
 type BillingRole = "owner" | "admin" | "viewer";
@@ -54,7 +54,7 @@ export async function listInvoiceDrafts(
   const { data, error, count } = await supabase
     .from("invoice_drafts")
     .select(
-      "id, title:draft->>title, client_name:draft->>clientName, total_cents, updated_at",
+      "id, title:draft->>title, client_name:draft->>clientName, total_cents::text, updated_at",
       { count: "exact" },
     )
     .eq("tenant_id", tenantId)
@@ -66,7 +66,7 @@ export async function listInvoiceDrafts(
         id: string;
         title: string;
         client_name: string;
-        total_cents: number;
+        total_cents: string;
         updated_at: string;
       }>
     >();
@@ -91,6 +91,6 @@ export async function getInvoiceDraft(tenantId: string, id: string) {
   return {
     status: "ready",
     revision: data.revision,
-    draft: invoiceDraftSchema.parse(data.draft),
+    draft: storedInvoiceDraftSchema.parse(data.draft),
   } as const;
 }

@@ -4,11 +4,18 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import {
+  getInvoiceDraft,
   getInvoiceDraftAccess,
   invoiceDraftUnavailableMessage,
   logInvoiceDraftError,
 } from "@/lib/invoice-draft-records";
-import { calculateInvoiceDraft, invoiceDraftSchema } from "@/lib/invoice-draft";
+import {
+  calculateInvoiceDraft,
+  invoiceDraftSchema,
+  invoiceOriginSelection,
+  maxInvoiceTotalCents,
+} from "@/lib/invoice-draft";
+import { getInvoiceOrigin } from "@/lib/invoice-origins";
 import { requireActiveSubscription } from "@/lib/subscription/access";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -16,6 +23,7 @@ const saveSchema = z.object({
   id: z.uuid(),
   revision: z.number().int().positive().max(2147483646).nullable(),
   draft: invoiceDraftSchema,
+  source: invoiceOriginSelection.optional(),
 });
 
 export async function saveInvoiceDraft(
@@ -38,15 +46,34 @@ export async function saveInvoiceDraft(
       error: subscription.error ?? "Se requiere una suscripción activa.",
     };
 
-  const { id, revision, draft } = parsed.data;
+  const { id, revision, draft, source } = parsed.data;
+  let origin;
+  if (revision !== null) {
+    const stored = await getInvoiceDraft(access.tenantId, id);
+    if (stored.status === "unavailable")
+      return { error: invoiceDraftUnavailableMessage };
+    origin = stored.draft.origin;
+  } else if (source) {
+    const resolved = await getInvoiceOrigin(access.tenantId, source);
+    if (!resolved)
+      return {
+        error:
+          "El presupuesto o la obra ya no están disponibles para facturar.",
+      };
+    origin = resolved.origin;
+  }
   const { totalCents } = calculateInvoiceDraft(draft);
+  if (totalCents > maxInvoiceTotalCents)
+    return {
+      error: "El importe total supera el máximo permitido para un borrador.",
+    };
   // PostgreSQL bigint travels as a decimal string to preserve precision.
   const { data, error } = await createAdminClient().rpc("save_invoice_draft", {
     p_tenant_id: access.tenantId,
     p_actor_id: access.actorId,
     p_id: id,
     p_expected_revision: revision,
-    p_draft: draft,
+    p_draft: { ...draft, origin },
     p_total_cents: totalCents.toString(),
   });
 

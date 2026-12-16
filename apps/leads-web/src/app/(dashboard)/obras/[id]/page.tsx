@@ -19,6 +19,7 @@ import { EditProjectDialog } from "@/components/projects/EditProjectDialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header/PageHeader";
+import { getInvoiceDraftAccess } from "@/lib/invoice-draft-records";
 import { isProjectClosed } from "@/lib/constants/project-status";
 
 type PageProps = {
@@ -41,9 +42,10 @@ export default async function ProjectDetailPage({
   const { project, materialConsumptions, expenses } = dashboard;
 
   const canAssignEmployees = !isProjectClosed(project.status);
-  const [employees, materials] = await Promise.all([
+  const [employees, materials, invoiceAccess] = await Promise.all([
     canAssignEmployees ? getAvailableEmployees(project.tenant_id) : [],
     getMaterials(),
+    getInvoiceDraftAccess(),
   ]);
 
   return (
@@ -58,7 +60,17 @@ export default async function ProjectDetailPage({
         title={project.name}
         description={project.client_name ?? "Sin cliente"}
         actions={
-          <EditProjectDialog project={project} />
+          <>
+            {invoiceAccess?.canEdit && (
+              <Link
+                href={`/facturacion/nueva?origen=obra&id=${project.id}`}
+                className="inline-flex h-11 items-center rounded-lg border border-border px-4 text-sm font-medium text-text hover:bg-surface-muted"
+              >
+                Crear factura
+              </Link>
+            )}
+            <EditProjectDialog project={project} />
+          </>
         }
       />
 
