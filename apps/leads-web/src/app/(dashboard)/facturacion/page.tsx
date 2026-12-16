@@ -50,8 +50,7 @@ function NewInvoiceLink() {
   );
 }
 
-function ReviewBadge({ ready }: { ready: boolean | null }) {
-  if (ready === null) return <Badge>Borrador</Badge>;
+function ReviewBadge({ ready }: { ready: boolean }) {
   return (
     <Badge
       className={
@@ -113,44 +112,38 @@ export default async function InvoicesPage({
   }
 
   const { drafts, count } = result;
-  const navigationFilters =
-    result.status === "ready" ? filters : invoiceDashboardFilters.parse({});
   const pages = Math.max(1, Math.ceil(count / pageSize));
-  if (page > pages) redirect(invoiceDashboardHref(navigationFilters, pages));
+  if (page > pages) redirect(invoiceDashboardHref(filters, pages));
 
-  const summaries =
-    result.status === "ready"
-      ? ([
-          {
-            filter: "todos",
-            title: "Todos los borradores",
-            count: result.all,
-            detail: "guardados",
-          },
-          {
-            filter: "por-completar",
-            title: "Por completar",
-            count: result.pending,
-            detail: "con datos pendientes",
-          },
-          {
-            filter: "listos",
-            title: "Listos para revisar",
-            count: result.ready,
-            detail: "con los datos básicos",
-          },
-        ] satisfies Array<{
-          filter: InvoiceDashboardFilters["revision"];
-          title: string;
-          count: number;
-          detail: string;
-        }>)
-      : null;
+  const summaries = [
+    {
+      filter: "todos",
+      title: "Todos los borradores",
+      count: result.all,
+      detail: "guardados",
+    },
+    {
+      filter: "por-completar",
+      title: "Por completar",
+      count: result.pending,
+      detail: "con datos pendientes",
+    },
+    {
+      filter: "listos",
+      title: "Listos para revisar",
+      count: result.ready,
+      detail: "con los datos básicos",
+    },
+  ] satisfies Array<{
+    filter: InvoiceDashboardFilters["revision"];
+    title: string;
+    count: number;
+    detail: string;
+  }>;
   const hasFilters =
-    result.status === "ready" &&
-    (Boolean(filters.q) ||
-      filters.origen !== "todos" ||
-      filters.revision !== "todos");
+    Boolean(filters.q) ||
+    filters.origen !== "todos" ||
+    filters.revision !== "todos";
   const countLabel = `${count} ${count === 1 ? "borrador" : "borradores"}`;
 
   return (
@@ -161,57 +154,39 @@ export default async function InvoicesPage({
         actions={access.canEdit && <NewInvoiceLink />}
       />
 
-      {summaries ? (
-        <>
-          <nav
-            aria-label="Estado de revisión de los borradores"
-            className="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3"
-          >
-            {summaries.map(({ filter, title, count: amount, detail }) => {
-              const selected = filters.revision === filter;
-              return (
-                <Link
-                  key={filter}
-                  href={invoiceDashboardHref({ ...filters, revision: filter })}
-                  aria-current={selected ? "true" : undefined}
-                  className={`min-w-0 rounded-lg border px-4 py-3 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                    selected
-                      ? "border-amber-300 bg-amber-50"
-                      : "border-border bg-surface hover:border-amber-300 hover:bg-surface-muted"
-                  }`}
-                >
-                  <span className="block text-sm font-semibold">{title}</span>
-                  <span className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <span className="text-xl font-bold tabular-nums">
-                      {amount}
-                    </span>
-                    <span className="text-xs text-muted">{detail}</span>
-                  </span>
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="mb-4">
-            <InvoiceDashboardFilterForm
-              key={invoiceDashboardHref(filters)}
-              filters={filters}
-            />
-          </div>
-        </>
-      ) : (
-        <div className="mb-4">
-          <Alert variant="error">
-            Los borradores siguen disponibles. La búsqueda y los filtros se
-            activarán al actualizar la base de datos.
-            {access.canEdit && (
-              <span className="mt-1 block">
-                Migración del listado: <code>20261216000002</code>.
+      <nav
+        aria-label="Estado de revisión de los borradores"
+        className="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3"
+      >
+        {summaries.map(({ filter, title, count: amount, detail }) => {
+          const selected = filters.revision === filter;
+          return (
+            <Link
+              key={filter}
+              href={invoiceDashboardHref({ ...filters, revision: filter })}
+              aria-current={selected ? "true" : undefined}
+              className={`min-w-0 rounded-lg border px-4 py-3 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                selected
+                  ? "border-amber-300 bg-amber-50"
+                  : "border-border bg-surface hover:border-amber-300 hover:bg-surface-muted"
+              }`}
+            >
+              <span className="block text-sm font-semibold">{title}</span>
+              <span className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <span className="text-xl font-bold tabular-nums">{amount}</span>
+                <span className="text-xs text-muted">{detail}</span>
               </span>
-            )}
-          </Alert>
-        </div>
-      )}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="mb-4">
+        <InvoiceDashboardFilterForm
+          key={invoiceDashboardHref(filters)}
+          filters={filters}
+        />
+      </div>
 
       {drafts.length === 0 ? (
         <EmptyState
@@ -379,7 +354,7 @@ export default async function InvoicesPage({
             {page > 1 && (
               <Link
                 className="underline underline-offset-4"
-                href={invoiceDashboardHref(navigationFilters, page - 1)}
+                href={invoiceDashboardHref(filters, page - 1)}
               >
                 Anterior
               </Link>
@@ -387,7 +362,7 @@ export default async function InvoicesPage({
             {page < pages && (
               <Link
                 className="underline underline-offset-4"
-                href={invoiceDashboardHref(navigationFilters, page + 1)}
+                href={invoiceDashboardHref(filters, page + 1)}
               >
                 Siguiente
               </Link>

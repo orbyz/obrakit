@@ -37,16 +37,14 @@ function hasSpanishTaxIdFormat(value: string) {
   );
 }
 
-export function reviewInvoiceDraft(
-  draft: InvoiceDraft,
+export function getMissingInvoiceDraftBasics(
+  draft: Pick<
+    InvoiceDraft,
+    "clientName" | "clientTaxId" | "clientAddress" | "operationDate" | "lines"
+  >,
   business: Business,
-  storedTotalCents: string,
-  now = new Date(),
 ) {
   const pending: ReviewIssue[] = [];
-  const warnings: ReviewIssue[] = [];
-  const totals = calculateInvoiceDraft(draft);
-  const today = reviewDate.format(now);
 
   if (!business.nombre_legal?.trim()) {
     pending.push({
@@ -116,7 +114,30 @@ export function reviewInvoiceDraft(
       message: "Indica cuándo se realizó la operación.",
       target: "operationDate",
     });
-  } else if (draft.operationDate > today) {
+  }
+  if (draft.lines.length === 0) {
+    pending.push({
+      field: "Conceptos",
+      message: "Añade al menos un concepto para revisar la factura.",
+      target: "conceptos",
+    });
+  }
+
+  return pending;
+}
+
+export function reviewInvoiceDraft(
+  draft: InvoiceDraft,
+  business: Business,
+  storedTotalCents: string,
+  now = new Date(),
+) {
+  const pending = getMissingInvoiceDraftBasics(draft, business);
+  const warnings: ReviewIssue[] = [];
+  const totals = calculateInvoiceDraft(draft);
+  const today = reviewDate.format(now);
+
+  if (draft.operationDate && draft.operationDate > today) {
     warnings.push({
       field: "Fechas",
       message:
@@ -136,13 +157,7 @@ export function reviewInvoiceDraft(
       target: "dueDate",
     });
   }
-  if (draft.lines.length === 0) {
-    pending.push({
-      field: "Conceptos",
-      message: "Añade al menos un concepto para revisar la factura.",
-      target: "conceptos",
-    });
-  } else if (totals.totalCents === BigInt(0)) {
+  if (draft.lines.length > 0 && totals.totalCents === BigInt(0)) {
     warnings.push({
       field: "Importes",
       message: "El total es de 0 €. Comprueba los precios y el descuento.",
