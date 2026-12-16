@@ -1,4 +1,7 @@
 import { notFound } from "next/navigation";
+import { z } from "zod";
+
+import type { InvoiceDashboardFilters } from "@/lib/invoice-dashboard-filters";
 
 import { storedInvoiceDraftSchema } from "@/lib/invoice-draft";
 import { createClient } from "@/lib/supabase/server";
@@ -16,7 +19,7 @@ export function logInvoiceDraftError(operation: string, code: string) {
 
 function handleDraftReadError(operation: string, error: { code: string }) {
   logInvoiceDraftError(operation, error.code);
-  if (error.code === "PGRST205" || error.code === "42P01") {
+  if (["PGRST202", "PGRST205", "42883", "42P01"].includes(error.code)) {
     return { status: "unavailable" } as const;
   }
   throw new Error("No se pudieron cargar los borradores de facturas.");
@@ -44,36 +47,44 @@ export async function getInvoiceDraftAccess() {
   };
 }
 
+const dashboardSchema = z.object({
+  drafts: z.array(
+    z.object({
+      id: z.uuid(),
+      title: z.string(),
+      client_name: z.string().nullable(),
+      source_name: z.string().nullable(),
+      origin_kind: z.enum(["manual", "presupuesto", "obra"]),
+      total_cents: z.string(),
+      updated_at: z.string(),
+      ready: z.boolean(),
+    }),
+  ),
+  count: z.number(),
+  all: z.number(),
+  pending: z.number(),
+  ready: z.number(),
+});
+
 export async function listInvoiceDrafts(
   tenantId: string,
+  filters: InvoiceDashboardFilters,
   page: number,
   pageSize: number,
 ) {
   const supabase = await createClient();
-  const offset = (page - 1) * pageSize;
-  const { data, error, count } = await supabase
-    .from("invoice_drafts")
-    .select(
-      "id, title:draft->>title, client_name:draft->>clientName, total_cents::text, updated_at",
-      { count: "exact" },
-    )
-    .eq("tenant_id", tenantId)
-    .order("updated_at", { ascending: false })
-    .order("id")
-    .range(offset, offset + pageSize - 1)
-    .returns<
-      Array<{
-        id: string;
-        title: string;
-        client_name: string;
-        total_cents: string;
-        updated_at: string;
-      }>
-    >();
+  const { data, error } = await supabase.rpc("list_invoice_draft_dashboard", {
+    p_tenant_id: tenantId,
+    p_search: filters.q,
+    p_origin: filters.origen,
+    p_review: filters.revision,
+    p_oldest_first: filters.orden === "antiguos",
+    p_offset: (page - 1) * pageSize,
+    p_limit: pageSize,
+  });
 
   if (error) return handleDraftReadError("Listado de borradores", error);
-
-  return { status: "ready", drafts: data ?? [], count: count ?? 0 } as const;
+  return { status: "ready", ...dashboardSchema.parse(data) } as const;
 }
 
 export async function getInvoiceDraft(tenantId: string, id: string) {

@@ -172,11 +172,20 @@ const euro = new Intl.NumberFormat("es-ES", {
   currency: "EUR",
 });
 
-export function formatInvoiceCents(cents: bigint | number | string) {
+const groupedEuro = new Intl.NumberFormat("es-ES", {
+  style: "currency",
+  currency: "EUR",
+  useGrouping: "always",
+});
+
+export function formatInvoiceCents(
+  cents: bigint | number | string,
+  { groupThousands = false } = {},
+) {
   const value = BigInt(cents);
   const units = value / BigInt(100);
   const fraction = String(value % BigInt(100)).padStart(2, "0");
-  return euro
+  return (groupThousands ? groupedEuro : euro)
     .formatToParts(units)
     .map((part) => (part.type === "fraction" ? fraction : part.value))
     .join("");
