@@ -166,7 +166,7 @@ export function InvoiceDraftEditor({
                 {field("clientAddress", "Domicilio fiscal", 240)}
               </div>
             </PageSection>
-            <PageSection title="Conceptos">
+            <PageSection id="conceptos" title="Conceptos" className="scroll-mt-24">
               <div className="space-y-4">
                 {draft.lines.length === 0 && (
                   <p className="text-sm text-muted">

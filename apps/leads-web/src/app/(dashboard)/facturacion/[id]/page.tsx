@@ -1,4 +1,4 @@
-import { Download, Eye } from "lucide-react";
+import { ClipboardCheck, Download, Eye } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -59,9 +59,16 @@ export default async function InvoiceDraftPage({
                   >
                     <Download size={16} aria-hidden /> Descargar PDF
                   </a>
+                  <Link
+                    href={`/facturacion/${id}/revision`}
+                    className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-secondary hover:bg-primary-hover"
+                  >
+                    <ClipboardCheck size={16} aria-hidden /> Revisar antes de
+                    emitir
+                  </Link>
                 </div>
                 <p className="text-xs text-muted">
-                  El PDF muestra la última versión guardada.
+                  El PDF y la revisión usan la última versión guardada.
                 </p>
               </div>
             }

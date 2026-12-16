@@ -80,10 +80,10 @@ export async function getInvoiceDraft(tenantId: string, id: string) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("invoice_drafts")
-    .select("revision, draft")
+    .select("revision, draft, total_cents::text")
     .eq("tenant_id", tenantId)
     .eq("id", id)
-    .maybeSingle<{ revision: number; draft: unknown }>();
+    .maybeSingle<{ revision: number; draft: unknown; total_cents: string }>();
 
   if (error) return handleDraftReadError("Detalle de borrador", error);
   if (!data) notFound();
@@ -91,6 +91,7 @@ export async function getInvoiceDraft(tenantId: string, id: string) {
   return {
     status: "ready",
     revision: data.revision,
+    storedTotalCents: data.total_cents,
     draft: storedInvoiceDraftSchema.parse(data.draft),
   } as const;
 }
