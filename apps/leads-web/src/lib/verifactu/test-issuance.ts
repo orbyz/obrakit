@@ -53,9 +53,11 @@ type TestIssuance = {
   system: Omit<VerifactuRegistrationInput["system"], "installation">;
 };
 
+export class VerifactuTestIssuanceError extends Error {}
+
 function ensureRevision(current: number, expected: number) {
   if (current !== expected) {
-    throw new Error(
+    throw new VerifactuTestIssuanceError(
       "La versión del borrador ha cambiado. Vuelve a abrir la revisión.",
     );
   }
@@ -76,7 +78,7 @@ export async function recordVerifactuTestInvoice(
       p_generated_at: generatedAt.toISOString(),
     };
     const context = await database.rpc("get_verifactu_test_context", params);
-    if (context.error) throw new Error(context.error.message);
+    if (context.error) throw context.error;
 
     const previousAttempt = resultSchema.safeParse(context.data);
     if (previousAttempt.success) {
@@ -95,7 +97,7 @@ export async function recordVerifactuTestInvoice(
       generatedAt,
     );
     if (pending.length || !business.nombre_legal) {
-      throw new Error(
+      throw new VerifactuTestIssuanceError(
         "Completa la revisión del borrador antes de realizar la prueba.",
       );
     }
@@ -105,7 +107,7 @@ export async function recordVerifactuTestInvoice(
     >((row) => {
       const rate = row.rate;
       if (rate !== 4 && rate !== 10 && rate !== 21) {
-        throw new Error(
+        throw new VerifactuTestIssuanceError(
           "Esta prueba admite facturas ordinarias con IVA del 4 %, 10 % o 21 %.",
         );
       }
@@ -139,7 +141,7 @@ export async function recordVerifactuTestInvoice(
       p_hash: hash,
       p_xml: xml,
     });
-    if (saved.error) throw new Error(saved.error.message);
+    if (saved.error) throw saved.error;
     const result = resultSchema.parse(saved.data);
     if (result.status === "conflict") continue;
 
@@ -147,7 +149,7 @@ export async function recordVerifactuTestInvoice(
     return result;
   }
 
-  throw new Error(
+  throw new VerifactuTestIssuanceError(
     "Otro registro de prueba está en curso. Vuelve a intentarlo.",
   );
 }

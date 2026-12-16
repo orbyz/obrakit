@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
+import { VerifactuTestButton } from "@/components/invoices/VerifactuTestButton";
 import { InvoiceOriginSummary } from "@/components/invoices/InvoiceOriginSummary";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/forms";
@@ -23,6 +24,10 @@ import {
 } from "@/lib/invoice-draft-records";
 import { reviewInvoiceDraft } from "@/lib/invoice-draft-review";
 import { getCurrentTenant } from "@/lib/tenant/context";
+import {
+  getVerifactuTestRecord,
+  isVerifactuTestEnvironment,
+} from "@/lib/verifactu/test-records";
 
 function formatDate(value: string) {
   return value ? value.split("-").reverse().join("/") : "Pendiente";
@@ -52,7 +57,12 @@ export default async function InvoiceDraftReviewPage({
     );
   }
 
-  const business = await getCurrentTenant();
+  const [business, test] = await Promise.all([
+    getCurrentTenant(),
+    access.canEdit && isVerifactuTestEnvironment()
+      ? getVerifactuTestRecord(access.tenantId, id)
+      : null,
+  ]);
   if (!business || business.id !== access.tenantId)
     throw new Error("No se pudieron cargar los datos de Empresa.");
   const { draft, revision, storedTotalCents } = result;
@@ -185,55 +195,112 @@ export default async function InvoiceDraftReviewPage({
             </dl>
           </PageSection>
         </div>
-        <PageSection title="Importes del borrador">
-          <dl className="mb-5 space-y-2 text-sm">
-            {(
-              [
-                ["Subtotal", totals.subtotalCents],
-                ["Descuento", totals.discountCents],
-                ["Base imponible", totals.baseCents],
-                ["IVA", totals.vatCents],
-                ["Total", totals.totalCents],
-              ] as const
-            ).map(([label, amount]) => (
-              <div
-                key={label}
-                className={
-                  label === "Total"
-                    ? "flex justify-between gap-3 border-t pt-2 font-semibold"
-                    : "flex justify-between gap-3"
-                }
-              >
-                <dt>{label}</dt>
-                <dd className="tabular-nums">{formatInvoiceCents(amount)}</dd>
-              </div>
-            ))}
-          </dl>
-          {totals.vatBreakdown.length > 0 && (
-            <Table aria-label="Desglose de IVA">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>IVA</TableHead>
-                  <TableHead className="text-right">Base</TableHead>
-                  <TableHead className="text-right">Cuota</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {totals.vatBreakdown.map((row) => (
-                  <TableRow key={row.rate}>
-                    <TableCell>{vatFormat.format(row.rate)} %</TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">
-                      {formatInvoiceCents(row.baseCents)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">
-                      {formatInvoiceCents(row.vatCents)}
-                    </TableCell>
+        <div className="space-y-4">
+          <PageSection title="Importes del borrador">
+            <dl className="mb-5 space-y-2 text-sm">
+              {(
+                [
+                  ["Subtotal", totals.subtotalCents],
+                  ["Descuento", totals.discountCents],
+                  ["Base imponible", totals.baseCents],
+                  ["IVA", totals.vatCents],
+                  ["Total", totals.totalCents],
+                ] as const
+              ).map(([label, amount]) => (
+                <div
+                  key={label}
+                  className={
+                    label === "Total"
+                      ? "flex justify-between gap-3 border-t pt-2 font-semibold"
+                      : "flex justify-between gap-3"
+                  }
+                >
+                  <dt>{label}</dt>
+                  <dd className="tabular-nums">{formatInvoiceCents(amount)}</dd>
+                </div>
+              ))}
+            </dl>
+            {totals.vatBreakdown.length > 0 && (
+              <Table aria-label="Desglose de IVA">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>IVA</TableHead>
+                    <TableHead className="text-right">Base</TableHead>
+                    <TableHead className="text-right">Cuota</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {totals.vatBreakdown.map((row) => (
+                    <TableRow key={row.rate}>
+                      <TableCell>{vatFormat.format(row.rate)} %</TableCell>
+                      <TableCell className="whitespace-nowrap text-right tabular-nums">
+                        {formatInvoiceCents(row.baseCents)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-right tabular-nums">
+                        {formatInvoiceCents(row.vatCents)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </PageSection>
+          {test && (
+            <PageSection
+              title="VERI*FACTU en DEV"
+              description="El registro se guarda en DEV. Esta acción no envía datos a la AEAT."
+            >
+              {test.status === "unavailable" ? (
+                <Alert variant="error">
+                  Falta aplicar la migración de registros de prueba en DEV.
+                </Alert>
+              ) : test.record ? (
+                <div className="space-y-4">
+                  <dl className="grid gap-3 text-sm">
+                    <div>
+                      <dt className="text-muted">Número de prueba</dt>
+                      <dd className="font-semibold">
+                        {test.record.invoice_number}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">
+                        Versión del borrador registrada
+                      </dt>
+                      <dd>{test.record.draft_revision}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">Huella SHA-256</dt>
+                      <dd className="break-all font-mono text-xs">
+                        {test.record.record_hash}
+                      </dd>
+                    </div>
+                  </dl>
+                  {test.record.draft_revision !== revision && (
+                    <p className="text-sm text-muted">
+                      El XML corresponde a la versión{" "}
+                      {test.record.draft_revision} del borrador. Estás revisando
+                      la versión {revision}.
+                    </p>
+                  )}
+                  <a
+                    href={`${draftUrl}/revision/xml`}
+                    download
+                    className="inline-flex h-11 items-center rounded-lg border border-border px-4 text-sm font-medium hover:bg-surface-muted"
+                  >
+                    Descargar XML de prueba
+                  </a>
+                </div>
+              ) : (
+                <VerifactuTestButton
+                  draftId={id}
+                  revision={revision}
+                  blocked={pending.length > 0}
+                />
+              )}
+            </PageSection>
           )}
-        </PageSection>
+        </div>
       </div>
     </div>
   );
