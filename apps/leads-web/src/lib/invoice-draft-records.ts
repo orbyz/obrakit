@@ -47,24 +47,32 @@ export async function getInvoiceDraftAccess() {
   };
 }
 
+const dashboardDraftSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  client_name: z.string().nullable(),
+  source_name: z.string().nullable(),
+  origin_kind: z.enum(["manual", "presupuesto", "obra"]),
+  total_cents: z.string(),
+  updated_at: z.string(),
+  ready: z.boolean(),
+});
+
 const dashboardSchema = z.object({
-  drafts: z.array(
-    z.object({
-      id: z.uuid(),
-      title: z.string(),
-      client_name: z.string().nullable(),
-      source_name: z.string().nullable(),
-      origin_kind: z.enum(["manual", "presupuesto", "obra"]),
-      total_cents: z.string(),
-      updated_at: z.string(),
-      ready: z.boolean(),
-    }),
-  ),
+  drafts: z.array(dashboardDraftSchema),
   count: z.number(),
   all: z.number(),
   pending: z.number(),
   ready: z.number(),
 });
+
+const basicDraftSchema = dashboardDraftSchema
+  .omit({ ready: true, source_name: true })
+  .extend({
+    origin_kind: dashboardDraftSchema.shape.origin_kind.nullable(),
+    quote_name: z.string().nullable(),
+    project_name: z.string().nullable(),
+  });
 
 export async function listInvoiceDrafts(
   tenantId: string,
@@ -83,8 +91,37 @@ export async function listInvoiceDrafts(
     p_limit: pageSize,
   });
 
-  if (error) return handleDraftReadError("Listado de borradores", error);
-  return { status: "ready", ...dashboardSchema.parse(data) } as const;
+  if (!error)
+    return { status: "ready", ...dashboardSchema.parse(data) } as const;
+
+  // Newer application versions can still read drafts while the dashboard RPC
+  // is unavailable. Use the same authenticated client and tenant boundary.
+  handleDraftReadError("Listado de borradores", error);
+  const offset = (page - 1) * pageSize;
+  const basic = await supabase
+    .from("invoice_drafts")
+    .select(
+      "id, title:draft->>title, client_name:draft->>clientName, origin_kind:draft->origin->>kind, quote_name:draft->origin->quote->>label, project_name:draft->origin->project->>label, total_cents::text, updated_at",
+      { count: "exact" },
+    )
+    .eq("tenant_id", tenantId)
+    .order("updated_at", { ascending: false })
+    .order("id")
+    .range(offset, offset + pageSize - 1);
+
+  if (basic.error)
+    return handleDraftReadError("Listado básico de borradores", basic.error);
+  const drafts = basicDraftSchema
+    .array()
+    .parse(basic.data ?? [])
+    .map(({ quote_name, project_name, origin_kind, ...draft }) => ({
+      ...draft,
+      origin_kind: origin_kind ?? ("manual" as const),
+      source_name: origin_kind === "obra" ? project_name : quote_name,
+      ready: null,
+    }));
+
+  return { status: "limited", drafts, count: basic.count ?? 0 } as const;
 }
 
 export async function getInvoiceDraft(tenantId: string, id: string) {
