@@ -112,6 +112,15 @@ function scaled(value: string, places: number) {
   return BigInt(whole + fraction.padEnd(places, "0"));
 }
 
+export function calculateInvoiceLineBase(
+  line: Pick<InvoiceDraftLine, "quantity" | "unitPrice">,
+) {
+  return (
+    (scaled(line.quantity, 3) * scaled(line.unitPrice, 2) + BigInt(500)) /
+    BigInt(1000)
+  );
+}
+
 export function calculateInvoiceDraft(
   draft: Pick<InvoiceDraft, "lines" | "discountPercent">,
 ) {
@@ -119,9 +128,7 @@ export function calculateInvoiceDraft(
   const taxableByRate = new Map<bigint, bigint>();
 
   for (const line of draft.lines) {
-    const lineBase =
-      (scaled(line.quantity, 3) * scaled(line.unitPrice, 2) + BigInt(500)) /
-      BigInt(1000);
+    const lineBase = calculateInvoiceLineBase(line);
     const rate = scaled(line.vatRate, 2);
     taxableByRate.set(rate, (taxableByRate.get(rate) ?? BigInt(0)) + lineBase);
   }
@@ -134,14 +141,20 @@ export function calculateInvoiceDraft(
   // Cumulative rounding keeps the overall discount identical to the accepted
   // quote, while assigning every cent to a tax rate when the draft uses several.
   const sortedRates = [...taxableByRate].sort(([a], [b]) => Number(a - b));
-  for (const [vatRate, taxable] of sortedRates) {
+  const vatBreakdown = sortedRates.map(([vatRate, taxable]) => {
     subtotalCents += taxable;
     const accumulatedDiscount =
       (subtotalCents * discountRate + scale / BigInt(2)) / scale;
     const netTaxable = taxable - (accumulatedDiscount - discountCents);
     discountCents = accumulatedDiscount;
-    vatCents += (netTaxable * vatRate + scale / BigInt(2)) / scale;
-  }
+    const taxCents = (netTaxable * vatRate + scale / BigInt(2)) / scale;
+    vatCents += taxCents;
+    return {
+      rate: Number(vatRate) / 100,
+      baseCents: netTaxable,
+      vatCents: taxCents,
+    };
+  });
 
   const baseCents = subtotalCents - discountCents;
   return {
@@ -150,6 +163,7 @@ export function calculateInvoiceDraft(
     baseCents,
     vatCents,
     totalCents: baseCents + vatCents,
+    vatBreakdown,
   };
 }
 

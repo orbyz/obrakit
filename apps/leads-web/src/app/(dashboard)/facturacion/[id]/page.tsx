@@ -1,3 +1,4 @@
+import { Download, Eye } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -24,6 +25,8 @@ export default async function InvoiceDraftPage({
   if (!access) notFound();
   const result = await getInvoiceDraft(access.tenantId, id);
 
+  const pdfUrl = `/facturacion/${id}/pdf`;
+
   return (
     <div className="mx-auto max-w-6xl">
       <Link
@@ -37,6 +40,31 @@ export default async function InvoiceDraftPage({
           <PageHeader
             title="Borrador de factura"
             description={result.draft.title}
+            actions={
+              <div className="space-y-2 sm:text-right">
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={pdfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-medium hover:bg-surface-muted"
+                  >
+                    <Eye size={16} aria-hidden /> Vista previa
+                    <span className="sr-only"> (abre en otra pestaña)</span>
+                  </a>
+                  <a
+                    href={`${pdfUrl}?descargar=1`}
+                    download
+                    className="inline-flex h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-medium hover:bg-surface-muted"
+                  >
+                    <Download size={16} aria-hidden /> Descargar PDF
+                  </a>
+                </div>
+                <p className="text-xs text-muted">
+                  El PDF muestra la última versión guardada.
+                </p>
+              </div>
+            }
           />
           {result.draft.origin && (
             <InvoiceOriginSummary origin={result.draft.origin} />

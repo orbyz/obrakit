@@ -1,21 +1,12 @@
-import pdfMake from "pdfmake";
-import fonts from "pdfmake/build/vfs_fonts.js";
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
 
+import { renderBusinessPdf } from "./business-pdf";
 import type { PresentedQuote } from "./quote-presentation";
 
 const ink = "#172033";
 const muted = "#4B5563";
 const line = "#DCE2E9";
 
-pdfMake.setUrlAccessPolicy(() => false);
-pdfMake.setLocalAccessPolicy(() => false);
-pdfMake.addFonts({
-  Roboto: {
-    normal: Buffer.from(String(fonts["Roboto-Regular.ttf"]), "base64"),
-    bold: Buffer.from(String(fonts["Roboto-Medium.ttf"]), "base64"),
-  },
-});
 
 function sectionTable(section: PresentedQuote["sections"][number]): Content {
   const numeric = (text: string): TableCell => ({ text, alignment: "right" });
@@ -115,5 +106,5 @@ export async function generateQuotePdf(quote: PresentedQuote): Promise<Buffer> {
     ],
   };
 
-  return pdfMake.createPdf(definition).getBuffer();
+  return renderBusinessPdf(definition);
 }
