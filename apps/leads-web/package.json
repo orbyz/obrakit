@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:verifactu": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/verifactu-registration.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.21",
