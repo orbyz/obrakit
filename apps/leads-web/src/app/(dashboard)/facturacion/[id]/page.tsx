@@ -3,10 +3,12 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 
 import { InvoiceDraftEditor } from "@/components/invoices/InvoiceDraftEditor";
+import { Alert } from "@/components/ui/forms";
 import { PageHeader } from "@/components/ui/page-header/PageHeader";
 import {
   getInvoiceDraft,
   getInvoiceDraftAccess,
+  invoiceDraftUnavailableMessage,
 } from "@/lib/invoice-draft-records";
 
 export default async function InvoiceDraftPage({
@@ -19,7 +21,7 @@ export default async function InvoiceDraftPage({
 
   const access = await getInvoiceDraftAccess();
   if (!access) notFound();
-  const { draft, revision } = await getInvoiceDraft(access.tenantId, id);
+  const result = await getInvoiceDraft(access.tenantId, id);
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -29,14 +31,26 @@ export default async function InvoiceDraftPage({
       >
         ← Facturación
       </Link>
-      <PageHeader title="Borrador de factura" description={draft.title} />
-      <InvoiceDraftEditor
-        key={id}
-        id={id}
-        initialDraft={draft}
-        initialRevision={revision}
-        canEdit={access.canEdit}
-      />
+      {result.status === "ready" ? (
+        <>
+          <PageHeader
+            title="Borrador de factura"
+            description={result.draft.title}
+          />
+          <InvoiceDraftEditor
+            key={id}
+            id={id}
+            initialDraft={result.draft}
+            initialRevision={result.revision}
+            canEdit={access.canEdit}
+          />
+        </>
+      ) : (
+        <>
+          <PageHeader title="Borrador de factura" />
+          <Alert variant="error">{invoiceDraftUnavailableMessage}</Alert>
+        </>
+      )}
     </div>
   );
 }

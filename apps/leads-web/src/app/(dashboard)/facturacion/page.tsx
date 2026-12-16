@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { Alert } from "@/components/ui/forms";
 import { PageHeader } from "@/components/ui/page-header/PageHeader";
 import {
   Table,
@@ -15,6 +16,7 @@ import {
 import { formatInvoiceCents } from "@/lib/invoice-draft";
 import {
   getInvoiceDraftAccess,
+  invoiceDraftUnavailableMessage,
   listInvoiceDrafts,
 } from "@/lib/invoice-draft-records";
 
@@ -38,11 +40,17 @@ export default async function InvoicesPage({
     Number.isSafeInteger(requested) && requested > 0 && requested <= 100000
       ? requested
       : 1;
-  const { drafts, count } = await listInvoiceDrafts(
-    access.tenantId,
-    page,
-    pageSize,
-  );
+  const result = await listInvoiceDrafts(access.tenantId, page, pageSize);
+  if (result.status === "unavailable") {
+    return (
+      <div className="mx-auto max-w-6xl">
+        <PageHeader title="Facturación" />
+        <Alert variant="error">{invoiceDraftUnavailableMessage}</Alert>
+      </div>
+    );
+  }
+
+  const { drafts, count } = result;
   const pages = Math.max(1, Math.ceil(count / pageSize));
   if (page > pages) redirect(`/facturacion?pagina=${pages}`);
 

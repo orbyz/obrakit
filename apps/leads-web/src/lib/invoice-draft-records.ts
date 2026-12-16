@@ -5,6 +5,23 @@ import { createClient } from "@/lib/supabase/server";
 
 type BillingRole = "owner" | "admin" | "viewer";
 
+export const invoiceDraftUnavailableMessage =
+  "La base de datos de este entorno todavía no está preparada para los borradores de facturas. Pide a la persona que administra ObraKit que revise la migración de Facturación.";
+
+export function logInvoiceDraftError(operation: string, code: string) {
+  if (process.env.NODE_ENV === "development") {
+    console.error(`[Facturación] ${operation}`, { code });
+  }
+}
+
+function handleDraftReadError(operation: string, error: { code: string }) {
+  logInvoiceDraftError(operation, error.code);
+  if (error.code === "PGRST205" || error.code === "42P01") {
+    return { status: "unavailable" } as const;
+  }
+  throw new Error("No se pudieron cargar los borradores de facturas.");
+}
+
 export async function getInvoiceDraftAccess() {
   const supabase = await createClient();
   const {
@@ -54,9 +71,9 @@ export async function listInvoiceDrafts(
       }>
     >();
 
-  if (error)
-    throw new Error("No se pudieron cargar los borradores de facturas.");
-  return { drafts: data ?? [], count: count ?? 0 };
+  if (error) return handleDraftReadError("Listado de borradores", error);
+
+  return { status: "ready", drafts: data ?? [], count: count ?? 0 } as const;
 }
 
 export async function getInvoiceDraft(tenantId: string, id: string) {
@@ -68,11 +85,12 @@ export async function getInvoiceDraft(tenantId: string, id: string) {
     .eq("id", id)
     .maybeSingle<{ revision: number; draft: unknown }>();
 
-  if (error) throw new Error("No se pudo cargar el borrador de factura.");
+  if (error) return handleDraftReadError("Detalle de borrador", error);
   if (!data) notFound();
 
   return {
+    status: "ready",
     revision: data.revision,
     draft: invoiceDraftSchema.parse(data.draft),
-  };
+  } as const;
 }

@@ -3,7 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { getInvoiceDraftAccess } from "@/lib/invoice-draft-records";
+import {
+  getInvoiceDraftAccess,
+  invoiceDraftUnavailableMessage,
+  logInvoiceDraftError,
+} from "@/lib/invoice-draft-records";
 import { calculateInvoiceDraft, invoiceDraftSchema } from "@/lib/invoice-draft";
 import { requireActiveSubscription } from "@/lib/subscription/access";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -50,6 +54,16 @@ export async function saveInvoiceDraft(
     if (error?.code === "P0001") return { error: error.message };
     if (error?.code === "42501")
       return { error: "Ya no tienes acceso para guardar este borrador." };
+    if (error) {
+      logInvoiceDraftError("Guardar borrador", error.code);
+      if (
+        error.code === "PGRST202" ||
+        error.code === "42883" ||
+        error.code === "42P01"
+      ) {
+        return { error: invoiceDraftUnavailableMessage };
+      }
+    }
     return { error: "No se pudo guardar el borrador. Inténtalo de nuevo." };
   }
 
