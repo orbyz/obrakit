@@ -27,6 +27,7 @@ import type { EmployeeAssignment } from "@/types";
 interface EmployeeWorkWeekDialogProps {
   assignments: EmployeeAssignment[];
   initialWeekStart: string;
+  onExternalClose?: () => void;
 }
 
 const initialState: EmployeeWorkLogActionState = {
@@ -97,8 +98,9 @@ function calculateWorkedMinutes(startTime: string, endTime: string, breakMinutes
 export function EmployeeWorkWeekDialog({
   assignments,
   initialWeekStart,
+  onExternalClose,
 }: EmployeeWorkWeekDialogProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(onExternalClose));
   const activeAssignments = assignments.filter(
     (assignment) => assignment.status === "active",
   );
@@ -193,11 +195,14 @@ export function EmployeeWorkWeekDialog({
       if (nextOpen) handleWeekChange(initialWeekStart);
       setOpen(nextOpen);
     }}>
-      <DialogTrigger asChild>
+      {!onExternalClose && <DialogTrigger asChild>
         <Button>Nueva jornada</Button>
-      </DialogTrigger>
+      </DialogTrigger>}
 
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onExternalClose ? (event) => {
+        event.preventDefault();
+        onExternalClose();
+      } : undefined}>
         <DialogHeader>
           <DialogTitle>Nueva jornada</DialogTitle>
         </DialogHeader>

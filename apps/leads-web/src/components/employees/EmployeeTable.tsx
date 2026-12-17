@@ -1,4 +1,4 @@
-import type { Employee } from "@/types";
+import type { DirectoryEntry } from "@/lib/employee-directory";
 
 import {
   Table,
@@ -11,7 +11,7 @@ import {
 import { EmployeeRow } from "./EmployeeRow";
 
 interface EmployeeTableProps {
-  employees: Employee[];
+  employees: DirectoryEntry[];
 }
 
 export function EmployeeTable({ employees }: EmployeeTableProps) {
@@ -19,21 +19,19 @@ export function EmployeeTable({ employees }: EmployeeTableProps) {
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Nombre</TableHead>
-          <TableHead>Especialidad</TableHead>
-          <TableHead>Estado</TableHead>
+          <TableHead>Empleado</TableHead>
+          <TableHead>Estado laboral</TableHead>
+          <TableHead>Disponibilidad</TableHead>
+          <TableHead>Obra actual</TableHead>
+          <TableHead>Tarifa actual</TableHead>
+          <TableHead>Esta semana</TableHead>
           <TableHead>Acciones</TableHead>
         </TableRow>
       </TableHeader>
 
       <TableBody>
-         {employees.map((employee) => (
-           <EmployeeRow
-             key={employee.id}
-             employee={employee}
-           />
-         ))}
-       </TableBody>
+        {employees.map((entry) => <EmployeeRow key={entry.employee.id} entry={entry} />)}
+      </TableBody>
     </Table>
   );
 }

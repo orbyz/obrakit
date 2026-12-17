@@ -1,0 +1,26 @@
+@keyframes enter {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes exit {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel[data-state="open"] { animation: enter 200ms ease-out; }
+  .panel[data-state="closed"] { animation: exit 160ms ease-in; }
+  .overlay[data-state="open"] { animation: fadeIn 200ms ease-out; }
+  .overlay[data-state="closed"] { animation: fadeOut 160ms ease-in; }
+}
