@@ -12,6 +12,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
+import { VerifactuTestSendButton } from "@/components/invoices/VerifactuTestSendButton";
+import { VerifactuTestSubmissionStatus } from "@/components/invoices/VerifactuTestSubmissionStatus";
 import { VerifactuTestButton } from "@/components/invoices/VerifactuTestButton";
 import { InvoiceOriginSummary } from "@/components/invoices/InvoiceOriginSummary";
 import { Card } from "@/components/ui/card";
@@ -39,6 +41,9 @@ import {
   getVerifactuTestRecord,
   isVerifactuTestEnvironment,
 } from "@/lib/verifactu/test-records";
+
+import { getVerifactuTestAgencyConfig } from "@/lib/verifactu/test-agency-config";
+import { getVerifactuTestSubmission } from "@/lib/verifactu/test-submissions";
 
 function formatDate(value: string) {
   return value ? value.split("-").reverse().join("/") : "Pendiente";
@@ -87,6 +92,13 @@ export default async function InvoiceDraftReviewPage({
   if (!business || business.id !== access.tenantId)
     throw new Error("No se pudieron cargar los datos de Empresa.");
   const { draft, revision, storedTotalCents } = result;
+  const savedTest = test?.status === "ready" && test.record;
+  const agency = savedTest
+    ? getVerifactuTestAgencyConfig(access.tenantId)
+    : null;
+  const submission = savedTest
+    ? await getVerifactuTestSubmission(access.tenantId, id)
+    : null;
   const { pending, warnings, totals } = reviewInvoiceDraft(
     draft,
     business,
@@ -345,7 +357,7 @@ export default async function InvoiceDraftReviewPage({
               id="prueba-verifactu"
               className="order-3 scroll-mt-24"
               title="Prueba de VERI*FACTU"
-              description="Genera y descarga el XML de prueba para comprobarlo. Se guarda en DEV, sin envío a la AEAT."
+              description="Genera el XML en DEV y comprueba su respuesta en el entorno de pruebas de la AEAT."
               actions={<Badge variant="secondary">Solo DEV</Badge>}
             >
               {test.status === "unavailable" ? (
@@ -369,6 +381,23 @@ export default async function InvoiceDraftReviewPage({
                   >
                     <Download size={16} aria-hidden /> Descargar XML de prueba
                   </a>
+                  {submission?.status === "ready" && submission.submission ? (
+                    <VerifactuTestSubmissionStatus
+                      submission={submission.submission}
+                    />
+                  ) : agency ? (
+                    submission?.status === "unavailable" ? (
+                      <Alert variant="error">
+                        Falta aplicar la migración de envíos de prueba en DEV.
+                      </Alert>
+                    ) : (
+                      <VerifactuTestSendButton draftId={id} />
+                    )
+                  ) : (
+                    <p className="text-sm text-muted">
+                      Envío de prueba pendiente de configurar con certificado.
+                    </p>
+                  )}
                   {test.record.draft_revision !== revision && (
                     <p className="text-sm text-muted">
                       El XML corresponde a la versión{" "}

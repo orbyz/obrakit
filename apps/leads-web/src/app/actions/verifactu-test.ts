@@ -9,6 +9,7 @@ import {
   isVerifactuTestEnvironment,
   isVerifactuTestSchemaUnavailable,
 } from "@/lib/verifactu/test-records";
+import { getVerifactuTestAgencyConfig } from "@/lib/verifactu/test-agency-config";
 import {
   recordVerifactuTestInvoice,
   VerifactuTestIssuanceError,
@@ -19,7 +20,7 @@ const input = z.object({
   revision: z.number().int().positive(),
 });
 
-// Fictitious installation data for local DEV rehearsals. No transport uses it.
+// Fictitious installation data for local DEV rehearsals without a certificate.
 const system = {
   producer: { name: "Productor ficticio de ObraKit", nif: "00000000T" },
   name: "ObraKit",
@@ -48,13 +49,19 @@ export async function generateVerifactuTestRecord(
     };
   }
 
+  const agency = getVerifactuTestAgencyConfig(access.tenantId);
   try {
     await recordVerifactuTestInvoice(createAdminClient(), {
       tenantId: access.tenantId,
       actorId: access.actorId,
       draftId: args.data.draftId,
       expectedRevision: args.data.revision,
-      system,
+      system: agency
+        ? {
+            ...system,
+            producer: { name: agency.producerName, nif: agency.producerNif },
+          }
+        : system,
     });
   } catch (error) {
     if (isVerifactuTestSchemaUnavailable(error)) {
