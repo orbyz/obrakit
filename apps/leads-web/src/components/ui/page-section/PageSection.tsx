@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { Card } from "../card/Card";
 
 interface PageSectionProps {
+  id?: string;
   title?: string;
   description?: string;
   actions?: ReactNode;
@@ -10,6 +11,7 @@ interface PageSectionProps {
 }
 
 export function PageSection({
+  id,
   title,
   description,
   actions,
@@ -17,7 +19,7 @@ export function PageSection({
   className,
 }: PageSectionProps) {
   return (
-    <Card className={`p-4 sm:p-6 ${className ?? ""}`}>
+    <Card id={id} className={`p-4 sm:p-6 ${className ?? ""}`}>
       {(title || description || actions) && (
         <div className="mb-5 flex flex-col gap-4 sm:mb-6 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
@@ -28,9 +30,7 @@ export function PageSection({
             )}
 
             {description && (
-              <p className="mt-1 text-sm leading-6 text-muted">
-                {description}
-              </p>
+              <p className="mt-1 text-sm leading-6 text-muted">{description}</p>
             )}
           </div>
 

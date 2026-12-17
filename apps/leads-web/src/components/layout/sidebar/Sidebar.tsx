@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils";
 import {
   BarChart3,
   Building2,
-  ClipboardList,
   ContactRound,
   FileText,
   Home,
@@ -137,13 +136,6 @@ export function Sidebar({ email }: SidebarProps) {
             icon={<FileText size={18} />}
             onNavigate={closeSidebar}
           />
-
-          <SidebarLink
-            href="/seguimientos"
-            label="Seguimientos"
-            icon={<ClipboardList size={18} />}
-            disabled
-          />
         </div>
       </section>
 
@@ -154,12 +146,20 @@ export function Sidebar({ email }: SidebarProps) {
           FINANZAS
         </p>
 
-        <SidebarLink
-          href="/rentabilidad"
-          label="Rentabilidad"
-          icon={<BarChart3 size={18} />}
-          onNavigate={closeSidebar}
-        />
+        <div className="space-y-2">
+          <SidebarLink
+            href="/facturacion"
+            label="Facturación"
+            icon={<Receipt size={18} />}
+            onNavigate={closeSidebar}
+          />
+          <SidebarLink
+            href="/rentabilidad"
+            label="Rentabilidad"
+            icon={<BarChart3 size={18} />}
+            onNavigate={closeSidebar}
+          />
+        </div>
       </section>
 
       <div className="my-4 border-t border-white/10" />

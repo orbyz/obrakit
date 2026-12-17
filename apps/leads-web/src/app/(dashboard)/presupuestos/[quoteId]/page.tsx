@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table/Table";
 import { readQuoteEstimate } from "@/lib/quote-draft";
 import { presentQuote } from "@/lib/quote-presentation";
+import { getInvoiceDraftAccess } from "@/lib/invoice-draft-records";
 import { getQuoteDocument } from "@/lib/quote-records";
 
 export default async function QuotePreviewPage({ params }: { params: Promise<{ quoteId: string }> }) {
@@ -24,6 +25,7 @@ export default async function QuotePreviewPage({ params }: { params: Promise<{ q
   const lead = leadId ? await getLeadById(leadId) : null;
   const canAdvance = lead && lead.estado !== "cerrado";
   const status = document.quote.status;
+  const invoiceAccess = status === "accepted" ? await getInvoiceDraftAccess() : null;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -33,6 +35,14 @@ export default async function QuotePreviewPage({ params }: { params: Promise<{ q
           {leadId && canAdvance && status === "draft" && (
             <Link href={`/leads/${leadId}/presupuestos/${quoteId}`} className="text-sm font-medium text-text hover:underline">
               Editar borrador
+            </Link>
+          )}
+          {invoiceAccess?.canEdit && (
+            <Link
+              href={`/facturacion/nueva?origen=presupuesto&id=${quoteId}`}
+              className="inline-flex h-11 items-center rounded-lg border border-border px-4 text-sm font-medium text-text hover:bg-surface-muted"
+            >
+              Crear factura
             </Link>
           )}
           <a href={`/presupuestos/${quoteId}/pdf`} download className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-secondary hover:bg-primary-hover">
