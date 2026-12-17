@@ -62,7 +62,6 @@ export async function getActiveProjectsCount(): Promise<number> {
   return count ?? 0;
 }
 
-
 export async function requireProjectCapacity() {
   const limits = await getCurrentPlanLimits();
 
