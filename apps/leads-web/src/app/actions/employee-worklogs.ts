@@ -147,8 +147,8 @@ async function getEmployeePricingSnapshotForTenant(
   error: string | null;
   snapshot: { model: EmployeePricingModel; value: number } | null;
 }> {
-  const admin = createAdminClient();
-  const { data: employeeData, error: employeeError } = await admin
+  const supabase = await createClient();
+  const { data: employeeData, error: employeeError } = await supabase
     .from("employees")
     .select(
       "coste_hora, pricing_model, hourly_rate, daily_rate, monthly_salary, fixed_rate",
@@ -313,12 +313,14 @@ export async function createEmployeeWorkLogAction(
 
   const admin = createAdminClient();
 
+  const supabase = await createClient();
   const { data: assignmentData, error: assignmentError } =
-    await admin
+    await supabase
       .from("employee_assignments")
-      .select("employee_id, project_id, status")
+      .select("employee_id, project_id, status, project:projects!inner(id)")
       .eq("id", parsed.data.assignment_id)
       .eq("tenant_id", tenantId)
+      .eq("project.tenant_id", tenantId)
       .single();
 
   if (assignmentError || !assignmentData) {
@@ -394,7 +396,7 @@ export async function createEmployeeWorkLogAction(
 
   if (error) {
     return {
-      error: error.message,
+      error: error.code === "23505" ? "Ya existe una jornada para esta asignación en la fecha indicada." : "No se pudo registrar la jornada.",
       success: false,
     };
   }
@@ -461,11 +463,13 @@ export async function createEmployeeWorkWeekAction(
 
 
   const admin = createAdminClient();
-  const { data: assignmentData, error: assignmentError } = await admin
+  const supabase = await createClient();
+  const { data: assignmentData, error: assignmentError } = await supabase
     .from("employee_assignments")
-    .select("employee_id, project_id, status, start_date, end_date")
+    .select("employee_id, project_id, status, start_date, end_date, project:projects!inner(id)")
     .eq("id", parsed.data.assignment_id)
     .eq("tenant_id", tenantId)
+    .eq("project.tenant_id", tenantId)
     .single();
 
   if (assignmentError || !assignmentData) {
@@ -568,7 +572,7 @@ export async function createEmployeeWorkWeekAction(
 
   if (error) {
     return {
-      error: error.message,
+      error: error.code === "23505" ? "Alguna de las jornadas ya está registrada. Revisa las fechas seleccionadas." : "No se pudieron registrar las jornadas.",
       success: false,
     };
   }

@@ -21,13 +21,15 @@ import { Ban } from "lucide-react";
 import { toast } from "@/components/ui/toast/toast";
 
 interface DeactivateEmployeeDialogProps {
-  employee: Employee;
+  employee: Pick<Employee, "id" | "nombre">;
+  onExternalClose?: () => void;
 }
 
 export function DeactivateEmployeeDialog({
   employee,
+  onExternalClose,
 }: DeactivateEmployeeDialogProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(onExternalClose));
   const [pending, startTransition] = useTransition();
 
   function handleDeactivate() {
@@ -49,7 +51,7 @@ export function DeactivateEmployeeDialog({
       open={open}
       onOpenChange={setOpen}
     >
-      <DialogTrigger asChild>
+      {!onExternalClose && <DialogTrigger asChild>
         <Button
           variant="danger"
           size="sm"
@@ -59,9 +61,12 @@ export function DeactivateEmployeeDialog({
         >
           <Ban className="h-4 w-4" aria-hidden="true" />
         </Button>
-      </DialogTrigger>
+      </DialogTrigger>}
 
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onExternalClose ? (event) => {
+        event.preventDefault();
+        onExternalClose();
+      } : undefined}>
         <DialogHeader>
           <DialogTitle>Desactivar empleado</DialogTitle>
           <DialogDescription>

@@ -165,6 +165,38 @@ export async function getEmployeeAssignments(
   return assignments.sort((a, b) => b.start_date.localeCompare(a.start_date) || a.id.localeCompare(b.id));
 }
 
+export async function getEmployeeQuickActionOptions(employeeId: string, action: "assign" | "worklog") {
+  const tenantId = await getMyTenantId();
+  if (!tenantId || !z.string().uuid().safeParse(employeeId).success) {
+    throw new Error("Could not resolve employee context");
+  }
+  const subscription = await requireActiveSubscription();
+  if (!subscription.allowed) return { error: subscription.error ?? "Suscripción no activa." } as const;
+
+  const supabase = await createClient();
+  const { data: employee, error } = await supabase.from("employees").select("id")
+    .eq("tenant_id", tenantId).eq("id", employeeId).maybeSingle();
+  if (error) throw new Error("Could not load employee", { cause: error });
+  if (!employee) return { error: "No se encontró el empleado o no tienes acceso." } as const;
+
+  if (action === "assign") {
+    return { action, projects: await getProjectsForSelect(tenantId) } as const;
+  }
+  if (action !== "worklog") throw new Error("Invalid employee quick action");
+
+  const assignments = await collectById<EmployeeAssignment>((afterId) => {
+    let query = supabase.from("employee_assignments")
+      .select("*, project:projects!inner(name, status)")
+      .eq("tenant_id", tenantId).eq("employee_id", employeeId).eq("status", "active")
+      .eq("project.tenant_id", tenantId)
+      .not("project.status", "in", `(${CLOSED_PROJECT_STATUSES.join(",")})`)
+      .order("id", { ascending: true }).limit(idPageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query.overrideTypes<EmployeeAssignment[], { merge: false }>();
+  });
+  return { action, assignments: assignments.sort((a, b) => b.start_date.localeCompare(a.start_date) || a.id.localeCompare(b.id)) } as const;
+}
+
 export async function getCurrentEmployeeProjectCount(
   tenantId: string,
   employeeId: string,

@@ -25,6 +25,7 @@ import { assignmentStatusConfig } from "@/lib/constants/assignment-status";
 interface NewEmployeeAssignmentDialogProps {
   employeeId: string;
   projects: Array<{ id: string; name: string }>;
+  onExternalClose?: () => void;
 }
 
 const initialState: EmployeeAssignmentActionState = {
@@ -45,8 +46,9 @@ const workDayOptions = [
 export function NewEmployeeAssignmentDialog({
   employeeId,
   projects,
+  onExternalClose,
 }: NewEmployeeAssignmentDialogProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(onExternalClose));
   const [state, formAction, pending] = useActionState(
     createEmployeeAssignmentAction,
     initialState,
@@ -80,11 +82,14 @@ export function NewEmployeeAssignmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+      {!onExternalClose && <DialogTrigger asChild>
         <Button>Nueva asignación</Button>
-      </DialogTrigger>
+      </DialogTrigger>}
 
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onExternalClose ? (event) => {
+        event.preventDefault();
+        onExternalClose();
+      } : undefined}>
         <DialogHeader>
           <DialogTitle>Asignar empleado a una obra</DialogTitle>
         </DialogHeader>

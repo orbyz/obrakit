@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ interface NewEmployeeDialogProps {
   onOpenChange?: (open: boolean) => void;
   onSuccess?: () => void;
   hideTrigger?: boolean;
+  showIcon?: boolean;
 }
 
 export function NewEmployeeDialog({
@@ -25,6 +27,7 @@ export function NewEmployeeDialog({
   onOpenChange,
   onSuccess,
   hideTrigger = false,
+  showIcon = false,
 }: NewEmployeeDialogProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const dialogOpen = open ?? uncontrolledOpen;
@@ -37,7 +40,7 @@ export function NewEmployeeDialog({
     >
       {!hideTrigger && (
         <DialogTrigger asChild>
-          <Button>Nuevo empleado</Button>
+          <Button>{showIcon && <Plus size={18} aria-hidden="true" />}Nuevo empleado</Button>
         </DialogTrigger>
       )}
 

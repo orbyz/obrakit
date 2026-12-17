@@ -13,10 +13,12 @@ import { formatWorkedHours } from "@/lib/formatters/duration";
 import type { Employee, EmployeePricingModel, LabourCostSummary, LabourCostWorkLog } from "@/types";
 
 import { EditEmployeeDialog } from "./EditEmployeeDialog";
+import { EmployeeContactDetails } from "./EmployeeContactDetails";
+import { getEmployeeAvailability } from "./EmployeeDirectoryFields";
 import { summarizeLabourCostRows } from "./employee-labour-cost-weeks";
 
 interface EmployeeSummaryProps {
-  employee: Employee;
+  employee: Pick<Employee, "id" | "nombre" | "apellidos" | "especialidad" | "estado" | "tipo_contrato" | "fecha_alta" | "telefono" | "email" | "direccion"> & Parameters<typeof getCurrentEmployeePricing>[0];
   currentProjectCount: number | null;
   labourCost: LabourCostSummary | null;
   businessDate: string;
@@ -43,12 +45,6 @@ const employmentLabels: Record<Employee["estado"], string> = {
   baja: "De baja",
 };
 
-function getAvailability(status: Employee["estado"], count: number | null) {
-  if (status !== "activo") return { label: "No disponible", variant: "neutral" } as const;
-  if (count === null) return { label: "Sin comprobar", variant: "neutral" } as const;
-  if (count > 0) return { label: "Asignado", variant: "primary" } as const;
-  return { label: "Disponible", variant: "success" } as const;
-}
 
 function describeCost(rows: LabourCostWorkLog[] | undefined) {
   if (!rows) return { value: "No disponible", subtext: "No se pudo consultar el periodo." };
@@ -64,7 +60,7 @@ function describeCost(rows: LabourCostWorkLog[] | undefined) {
 }
 
 export function EmployeeSummary({ employee, currentProjectCount, labourCost, businessDate }: EmployeeSummaryProps) {
-  const availability = getAvailability(employee.estado, currentProjectCount);
+  const availability = getEmployeeAvailability(employee.estado, currentProjectCount);
   const pricing = getCurrentEmployeePricing(employee);
   const pricingLabel = pricingLabels[employee.pricing_model ?? "hourly"];
   const weekStart = getCalendarWeekStart(businessDate);
@@ -111,7 +107,7 @@ export function EmployeeSummary({ employee, currentProjectCount, labourCost, bus
             </div>
           </div>
           <div className="shrink-0">
-            <EditEmployeeDialog employee={employee} />
+            <EditEmployeeDialog employee={{ id: employee.id, nombre: employee.nombre }} />
           </div>
         </header>
 
@@ -133,6 +129,8 @@ export function EmployeeSummary({ employee, currentProjectCount, labourCost, bus
             <dd className="mt-1 font-semibold">{pricingLabel.label}</dd>
           </div>
         </dl>
+
+        <EmployeeContactDetails telefono={employee.telefono} email={employee.email} direccion={employee.direccion} />
 
         <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-muted p-4">
           <dl>
