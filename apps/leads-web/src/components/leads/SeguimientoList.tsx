@@ -1,5 +1,3 @@
-"use client";
-
 import type { Seguimiento } from "@/types";
 
 import { Badge } from "@/components/ui/badge/Badge";
@@ -59,14 +57,14 @@ const TIPO_CONFIG: Record<
   },
 };
 
-function formatFecha(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString("es-ES", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+const date = new Intl.DateTimeFormat("es-ES", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Madrid",
+});
 
 interface SeguimientoListProps {
   seguimientos: Seguimiento[];
@@ -87,7 +85,7 @@ export default function SeguimientoList({
   return (
     <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
       {seguimientos.map((seguimiento) => {
-        const tipo = TIPO_CONFIG[seguimiento.tipo ?? "nota"];
+        const tipo = TIPO_CONFIG[seguimiento.tipo] ?? TIPO_CONFIG.nota;
 
         return (
           <div
@@ -104,14 +102,14 @@ export default function SeguimientoList({
                   {tipo.label}
                 </Badge>
 
-                <p className="mt-3 text-sm leading-relaxed text-text">
+                <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-text">
                   {seguimiento.descripcion}
                 </p>
               </div>
 
               <div className="flex shrink-0 items-center gap-2 text-xs text-muted">
                 <CalendarDays size={14} />
-                <span>{formatFecha(seguimiento.created_at)}</span>
+                <time dateTime={seguimiento.created_at}>{date.format(new Date(seguimiento.created_at))}</time>
               </div>
             </div>
           </div>

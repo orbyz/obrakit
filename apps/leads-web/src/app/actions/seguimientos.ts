@@ -5,6 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Seguimiento } from "@/types";
+import { collectById, idPageSize } from "@/lib/supabase/read-by-id";
+import { getCurrentTenantId } from "@/lib/tenant/context";
 import { requireActiveSubscription } from "@/lib/subscription/access";
 
 // ── Schema ─────────────────────────────────────────────────────────
@@ -23,17 +25,23 @@ export interface SeguimientoActionState {
 
 // ── Obtener seguimientos de un lead ───────────────────────────────
 
-export async function getSeguimientos(leadId: string): Promise<Seguimiento[]> {
+export async function getSeguimientos(leadId: string) {
+  const tenantId = await getCurrentTenantId();
+  if (!tenantId || !z.string().uuid().safeParse(leadId).success) return { entries: [], error: true };
+
   const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("seguimientos")
-    .select("*")
-    .eq("lead_id", leadId)
-    .order("created_at", { ascending: false });
-
-  if (error || !data) return [];
-  return data as Seguimiento[];
+  try {
+    const entries = await collectById<Seguimiento>((afterId) => {
+      let query = supabase.from("seguimientos").select("*")
+        .eq("lead_id", leadId).eq("tenant_id", tenantId).order("id").limit(idPageSize);
+      if (afterId) query = query.gt("id", afterId);
+      return query.overrideTypes<Seguimiento[], { merge: false }>();
+    });
+    entries.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+    return { entries, error: false };
+  } catch {
+    return { entries: [], error: true };
+  }
 }
 
 // ── Crear seguimiento ─────────────────────────────────────────────
@@ -91,6 +99,7 @@ export async function createSeguimientoAction(
     return { error: "Error al guardar el seguimiento", success: false };
   }
 
+  revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   return { error: null, success: true };
 }

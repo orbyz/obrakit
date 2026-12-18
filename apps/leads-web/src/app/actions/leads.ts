@@ -115,7 +115,7 @@ export async function createLeadAction(
     tipo_obra: formData.get("tipo_obra") as string,
     origen: formData.get("origen") as string,
     fecha_inicio: formData.get("fecha_inicio") as string,
-    dias_estimados: formData.get("dias_estimados") as string,
+    dias_estimados: formData.get("dias_estimados")?.toString().trim() || undefined,
   };
 
   const parsed = createLeadSchema.safeParse(raw);
