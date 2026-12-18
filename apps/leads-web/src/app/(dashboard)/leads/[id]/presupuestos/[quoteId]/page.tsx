@@ -24,14 +24,14 @@ export default async function QuoteDraftPage({
   const address = saved ? saved.address : lead.direccion;
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-7xl">
       <Link href={`/leads/${id}`} className="mb-4 inline-flex text-sm text-muted hover:text-text">
         ← Volver a la oportunidad
       </Link>
       <PageHeader
         actions={saved && (
           <Link href={`/presupuestos/${quoteId}`} className="inline-flex h-11 items-center rounded-lg border border-border px-4 text-sm font-medium text-text hover:bg-surface-muted">
-            Vista para el cliente
+            Ver documento
           </Link>
         )}
         title={isNew ? "Crear presupuesto" : "Editar presupuesto"}

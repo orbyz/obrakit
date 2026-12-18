@@ -1,22 +1,59 @@
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
+import { quoteStatus, type QuoteStatus } from "@/lib/quote-status";
 import { getCurrentTenant, getCurrentTenantId } from "@/lib/tenant/context";
 
-export async function listBusinessQuotes(page: number, pageSize: number) {
+type QuoteListRow = {
+  id: string;
+  lead_id: string | null;
+  title: string;
+  client_name: string;
+  total: number | string;
+  status: QuoteStatus;
+  updated_at: string;
+  lead: { estado: string } | null;
+};
+
+const statuses = Object.keys(quoteStatus) as QuoteStatus[];
+
+export async function listBusinessQuotes(
+  page: number,
+  pageSize: number,
+  { search, status }: { search: string; status: QuoteStatus | "" },
+) {
   const tenantId = await getCurrentTenantId();
-  if (!tenantId) return { error: true, quotes: [], count: 0 };
+  if (!tenantId) return { error: true, quotes: [], count: 0, statusCounts: null };
 
   const supabase = await createClient();
   const offset = (page - 1) * pageSize;
-  const { data, error, count } = await supabase.from("quotes")
-    .select("id, title, client_name, total, status, updated_at", { count: "exact" })
-    .eq("tenant_id", tenantId)
-    .order("updated_at", { ascending: false })
-    .order("id")
-    .range(offset, offset + pageSize - 1);
+  let query = supabase.from("quotes")
+    .select("id, lead_id, title, client_name, total, status, updated_at, lead:leads(estado)", { count: "exact" })
+    .eq("tenant_id", tenantId);
+  if (status) query = query.eq("status", status);
+  if (search) {
+    // Treat search text as literal in both the regex and the PostgREST filter.
+    const literal = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = JSON.stringify(literal);
+    query = query.or(`title.imatch.${pattern},client_name.imatch.${pattern}`);
+  }
+  const [list, countResults] = await Promise.all([
+    query.order("updated_at", { ascending: false }).order("id").range(offset, offset + pageSize - 1)
+      .overrideTypes<QuoteListRow[], { merge: false }>(),
+    Promise.all(statuses.map(async (value) => {
+      const { count, error } = await supabase.from("quotes")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId).eq("status", value);
+      return [value, error ? null : count] as const;
+    })),
+  ]);
 
-  return { error: Boolean(error), quotes: data ?? [], count: count ?? 0 };
+  return {
+    error: Boolean(list.error),
+    quotes: list.data ?? [],
+    count: list.count ?? 0,
+    statusCounts: Object.fromEntries(countResults) as Record<QuoteStatus, number | null>,
+  };
 }
 
 export async function getApprovedQuoteSummary(quoteId: string, tenantId: string) {
