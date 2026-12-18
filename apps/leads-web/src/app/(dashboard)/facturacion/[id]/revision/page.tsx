@@ -127,6 +127,7 @@ export default async function InvoiceDraftReviewPage({
           iconStyle: "bg-success/10 text-success",
         };
   const StatusIcon = status.icon;
+  const firstIssue = pending[0] ?? warnings[0];
 
   const reviewFacts = [
     {
@@ -156,6 +157,10 @@ export default async function InvoiceDraftReviewPage({
     },
   ];
 
+  function issueHref(target: keyof typeof editLabels) {
+    return target === "empresa" ? "/empresa" : `${draftUrl}#${target}`;
+  }
+
   function renderIssues(issues: typeof pending) {
     return (
       <ul className="divide-y divide-border">
@@ -170,9 +175,7 @@ export default async function InvoiceDraftReviewPage({
             </div>
             {access?.canEdit && (
               <Link
-                href={
-                  target === "empresa" ? "/empresa" : `${draftUrl}#${target}`
-                }
+                href={issueHref(target)}
                 className="inline-flex w-fit shrink-0 items-center gap-1 rounded-md py-1 text-sm font-medium underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
                 {editLabels[target]} <ArrowRight size={14} aria-hidden />
@@ -212,8 +215,8 @@ export default async function InvoiceDraftReviewPage({
         <span>Versión guardada {revision}</span>
       </div>
       {draft.origin && <InvoiceOriginSummary origin={draft.origin} />}
-      <Card className="mb-5 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5">
-        <div className="flex min-w-0 flex-1 items-start gap-3">
+      <Card className="mb-5 flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-start sm:gap-4 sm:p-5">
+        <div className="flex min-w-0 flex-1 items-start gap-3 sm:min-w-[17rem]">
           <span
             className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${status.iconStyle}`}
           >
@@ -224,7 +227,26 @@ export default async function InvoiceDraftReviewPage({
             <p className="mt-1 text-sm leading-5 text-muted">
               {status.description}
             </p>
+            {firstIssue && (
+              <div className="mt-3 space-y-2">
+                <p className="text-sm text-text"><strong>{firstIssue.field}.</strong> {firstIssue.message}</p>
+                {access.canEdit && (
+                  <Link href={issueHref(firstIssue.target)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                    {editLabels[firstIssue.target]} <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
+            )}
           </div>
+        </div>
+        <div className="shrink-0 rounded-lg bg-surface-muted px-4 py-3">
+          <dl>
+            <dt className="text-sm text-muted">Total guardado</dt>
+            <dd className="text-xl font-semibold tabular-nums text-text">{formatInvoiceCents(storedTotalCents, { groupThousands: true })}</dd>
+          </dl>
+          <a href="#importes-borrador" className="mt-1 inline-block rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+            Ver importes
+          </a>
         </div>
         {test && (
           <a
@@ -279,7 +301,7 @@ export default async function InvoiceDraftReviewPage({
           </PageSection>
         </div>
         <div className="contents lg:block lg:space-y-4">
-          <PageSection title="Importes del borrador" className="order-2">
+          <PageSection id="importes-borrador" title="Importes del borrador" className="order-2 scroll-mt-24">
             <dl className="space-y-2 text-sm">
               <div className="mb-4 flex flex-wrap items-end justify-between gap-2 rounded-lg bg-surface-muted px-4 py-3">
                 <dt className="font-semibold">Total con IVA</dt>

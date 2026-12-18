@@ -50,6 +50,22 @@ function NewInvoiceLink() {
   );
 }
 
+function DraftAction({ id, title, ready, canEdit }: {
+  id: string;
+  title: string;
+  ready: boolean;
+  canEdit: boolean;
+}) {
+  const label = ready ? "Revisar borrador" : canEdit ? "Completar borrador" : "Consultar borrador";
+  return (
+    <Link href={`/facturacion/${id}${ready ? "/revision" : ""}`}
+      aria-label={`${label}: ${title}`}
+      className="inline-flex min-h-9 items-center rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-text hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+      {label}
+    </Link>
+  );
+}
+
 function ReviewBadge({ ready }: { ready: boolean }) {
   return (
     <Badge
@@ -104,7 +120,7 @@ export default async function InvoicesPage({
 
   if (result.status === "unavailable") {
     return (
-      <div className="mx-auto max-w-6xl">
+      <div className="mx-auto max-w-7xl">
         <PageHeader title="Facturación" />
         <Alert variant="error">{invoiceDraftUnavailableMessage}</Alert>
       </div>
@@ -147,7 +163,7 @@ export default async function InvoicesPage({
   const countLabel = `${count} ${count === 1 ? "borrador" : "borradores"}`;
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Facturación"
         description="Prepara y revisa tus borradores."
@@ -214,7 +230,7 @@ export default async function InvoicesPage({
         />
       ) : (
         <>
-          <Card className="hidden overflow-hidden p-0 lg:block">
+          <Card className="hidden overflow-hidden p-0 xl:block">
             <Table
               aria-label="Borradores de facturas"
               size="sm"
@@ -222,30 +238,31 @@ export default async function InvoicesPage({
             >
               <TableHeader>
                 <TableRow>
-                  <TableHead size="sm" className="w-[33%]">
+                  <TableHead size="sm" className="w-[25%]">
                     Borrador / cliente
                   </TableHead>
-                  <TableHead size="sm" className="w-[20%]">
+                  <TableHead size="sm" className="w-[17%]">
                     Origen
                   </TableHead>
-                  <TableHead size="sm" className="w-[18%]">
+                  <TableHead size="sm" className="w-[16%]">
                     Revisión
                   </TableHead>
-                  <TableHead size="sm" className="w-[13%]">
+                  <TableHead size="sm" className="w-[12%]">
                     Actualizado
                   </TableHead>
                   <TableHead size="sm" className="text-right">
                     Total previsto
                   </TableHead>
+                  <TableHead size="sm" className="w-[18%]">Acción</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {drafts.map((draft) => (
-                  <TableRow key={draft.id} className="relative">
+                  <TableRow key={draft.id}>
                     <TableCell size="sm">
                       <Link
                         href={`/facturacion/${draft.id}`}
-                        className="block break-words text-sm font-semibold after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-primary"
+                        className="block break-words rounded text-sm font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                       >
                         {draft.title}
                       </Link>
@@ -275,6 +292,9 @@ export default async function InvoicesPage({
                         groupThousands: true,
                       })}
                     </TableCell>
+                    <TableCell size="sm">
+                      <DraftAction id={draft.id} title={draft.title} ready={draft.ready} canEdit={access.canEdit} />
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -287,57 +307,44 @@ export default async function InvoicesPage({
           </Card>
 
           <ul
-            className="space-y-3 lg:hidden"
+            className="space-y-3 xl:hidden"
             aria-label="Borradores de facturas"
           >
             {drafts.map((draft) => (
               <li key={draft.id}>
-                <Link
-                  href={`/facturacion/${draft.id}`}
-                  aria-label={`Abrir borrador: ${draft.title}`}
-                  className="block rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  <Card className="space-y-3 p-4 hover:border-primary/40">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <h2 className="break-words text-sm font-semibold">
+                <Card className="space-y-3 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <h2 className="break-words text-sm font-semibold">
+                        <Link href={`/facturacion/${draft.id}`} aria-label={`Abrir borrador: ${draft.title}`}
+                          className="rounded hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                           {draft.title}
-                        </h2>
-                        <p className="mt-1 break-words text-sm text-muted">
-                          {draft.client_name || "Cliente pendiente"}
-                        </p>
-                      </div>
-                      <p
-                        className="font-semibold tabular-nums"
-                        aria-label="Total previsto"
-                      >
-                        {formatInvoiceCents(draft.total_cents, {
-                          groupThousands: true,
-                        })}
-                      </p>
+                        </Link>
+                      </h2>
+                      <p className="mt-1 break-words text-sm text-muted">{draft.client_name || "Cliente pendiente"}</p>
                     </div>
-                    <p className="break-words text-xs text-muted">
-                      <OriginLabel
-                        kind={draft.origin_kind}
-                        name={draft.source_name}
-                      />
+                    <p className="font-semibold tabular-nums" aria-label="Total previsto">
+                      {formatInvoiceCents(draft.total_cents, { groupThousands: true })}
                     </p>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <ReviewBadge ready={draft.ready} />
-                      <time
-                        dateTime={draft.updated_at}
-                        className="text-xs text-muted"
-                      >
-                        {date.format(new Date(draft.updated_at))}
-                      </time>
-                    </div>
-                  </Card>
-                </Link>
+                  </div>
+                  <p className="break-words text-xs text-muted">
+                    <OriginLabel kind={draft.origin_kind} name={draft.source_name} />
+                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <ReviewBadge ready={draft.ready} />
+                    <time dateTime={draft.updated_at} className="text-xs text-muted">
+                      {date.format(new Date(draft.updated_at))}
+                    </time>
+                  </div>
+                  <div className="border-t border-border pt-3">
+                    <DraftAction id={draft.id} title={draft.title} ready={draft.ready} canEdit={access.canEdit} />
+                  </div>
+                </Card>
               </li>
             ))}
           </ul>
           {pages === 1 && (
-            <p className="mt-3 text-xs text-muted lg:hidden">{countLabel}</p>
+            <p className="mt-3 text-xs text-muted xl:hidden">{countLabel}</p>
           )}
         </>
       )}

@@ -16,8 +16,11 @@ import {
   maxInvoiceLines,
   type InvoiceDraft,
   type InvoiceDraftLine,
+  type InvoiceOrigin,
   type InvoiceOriginSelection,
 } from "@/lib/invoice-draft";
+
+import { InvoiceDraftHeader } from "./InvoiceDraftHeader";
 
 type DraftField = Exclude<keyof InvoiceDraft, "lines">;
 
@@ -27,6 +30,7 @@ interface Props {
   initialRevision: number | null;
   canEdit: boolean;
   source?: InvoiceOriginSelection;
+  savedDocument?: { totalCents: string; origin?: InvoiceOrigin };
 }
 
 export function InvoiceDraftEditor({
@@ -35,12 +39,16 @@ export function InvoiceDraftEditor({
   initialRevision,
   canEdit,
   source,
+  savedDocument,
 }: Props) {
   const router = useRouter();
   const [draft, setDraft] = useState(initialDraft);
+  const [savedDraft, setSavedDraft] = useState(initialDraft);
+  const [savedTotal, setSavedTotal] = useState(savedDocument?.totalCents);
   const [revision, setRevision] = useState(initialRevision);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const dirty = canEdit && draft !== savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft);
   const validLines = invoiceDraftSchema.shape.lines.safeParse(draft.lines);
   const discount = invoiceDraftSchema.shape.discountPercent.safeParse(
     draft.discountPercent,
@@ -113,6 +121,9 @@ export function InvoiceDraftEditor({
         }
 
         setRevision(result.revision);
+        setSavedDraft(validDraft.data);
+        setDraft(validDraft.data);
+        setSavedTotal(calculateInvoiceDraft(validDraft.data).totalCents.toString());
         toast.success("Borrador de factura guardado");
         if (revision === null) router.replace(`/facturacion/${id}`);
       } catch {
@@ -134,6 +145,7 @@ export function InvoiceDraftEditor({
         <Label htmlFor={name}>{label}</Label>
         <Input
           id={name}
+          className="scroll-mt-24"
           type={type}
           maxLength={maxLength}
           value={draft[name]}
@@ -153,12 +165,18 @@ export function InvoiceDraftEditor({
 
   return (
     <form noValidate onSubmit={submit} className="space-y-4">
+      {savedDocument && savedTotal !== undefined && (
+        <InvoiceDraftHeader id={id} title={savedDraft.title} client={savedDraft.clientName}
+          totalCents={savedTotal} origin={savedDocument.origin} dirty={dirty} canEdit={canEdit} />
+      )}
       {error && <Alert variant="error">{error}</Alert>}
       <fieldset disabled={!canEdit || pending} className="min-w-0">
         <legend className="sr-only">Datos de la factura en borrador</legend>
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(240px,1fr)]">
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-4">
-            <PageSection title="Cliente" actions={<Badge>Borrador</Badge>}>
+            <PageSection title="Cliente" actions={!savedDocument && (
+              <Badge variant={dirty ? "warning" : "neutral"}>{dirty ? "Cambios sin guardar" : "Borrador"}</Badge>
+            )}>
               <div className="grid gap-4 sm:grid-cols-2">
                 {field("title", "Título del borrador", 200)}
                 {field("clientName", "Nombre o razón social", 240)}
@@ -278,7 +296,7 @@ export function InvoiceDraftEditor({
               </div>
             </PageSection>
           </div>
-          <PageSection title="Fechas e importes">
+          <PageSection title="Fechas e importes" className="lg:sticky lg:top-6">
             <div className="space-y-4">
               {field("operationDate", "Fecha de la operación", 10, "date")}
               {field("dueDate", "Vencimiento previsto", 10, "date")}
@@ -305,18 +323,23 @@ export function InvoiceDraftEditor({
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2 border-t pt-2 font-semibold">
-                  <dt>Total</dt>
+                  <dt>{dirty ? "Total en edición" : "Total"}</dt>
                   <dd className="tabular-nums">
                     {totals ? formatInvoiceCents(totals.totalCents) : "—"}
                   </dd>
                 </div>
               </dl>
             </div>
+            {canEdit && (
+              <Button type="submit" disabled={pending} className="mt-5 hidden w-full lg:inline-flex">
+                {pending ? "Guardando…" : "Guardar borrador"}
+              </Button>
+            )}
           </PageSection>
         </div>
       </fieldset>
       {canEdit && (
-        <div className="flex justify-end">
+        <div className="sticky bottom-0 z-10 flex justify-end border-t border-border bg-background px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
           <Button type="submit" disabled={pending}>
             {pending ? "Guardando…" : "Guardar borrador"}
           </Button>
