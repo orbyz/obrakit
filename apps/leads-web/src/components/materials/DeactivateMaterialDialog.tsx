@@ -21,7 +21,7 @@ import { Ban } from "lucide-react";
 import { toast } from "@/components/ui/toast/toast";
 
 interface DeactivateMaterialDialogProps {
-  material: Material;
+  material: Pick<Material, "id" | "nombre">;
 }
 
 export function DeactivateMaterialDialog({

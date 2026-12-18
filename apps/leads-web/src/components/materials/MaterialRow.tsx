@@ -1,103 +1,24 @@
-"use client";
-
-import { useTransition } from "react";
-
-import { reactivateMaterialAction } from "@/app/actions/materials";
-
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  TableCell,
-  TableRow,
-} from "@/components/ui/table";
-import { RotateCcw } from "lucide-react";
+import { TableCell, TableRow } from "@/components/ui/table";
+import { formatCurrency } from "@/lib/formatters/currency";
+import type { CatalogMaterial } from "@/lib/materials/material-catalog";
 
-import type { Material } from "@/types";
-
-import { toast } from "@/components/ui/toast/toast";
-import { DeactivateMaterialDialog } from "./DeactivateMaterialDialog";
-import { EditMaterialDialog } from "./EditMaterialDialog";
+import { MaterialCatalogActions } from "./MaterialCatalogActions";
 import { MATERIAL_CATEGORY_LABELS } from "./material-categories";
+import { MATERIAL_UNIT_LABELS } from "./material-units";
 
-interface MaterialRowProps {
-  material: Material;
-}
-
-export function MaterialRow({ material }: MaterialRowProps) {
-  const [pending, startTransition] = useTransition();
-
-  function handleReactivate() {
-    startTransition(async () => {
-      const result = await reactivateMaterialAction(material.id);
-
-      if (result.success) {
-        toast.success("Material reactivado correctamente.");
-        return;
-      }
-
-      toast.error(
-        result.error ?? "Error al reactivar el material.",
-      );
-    });
-  }
-
+export function MaterialRow({ material }: { material: CatalogMaterial }) {
   return (
     <TableRow>
-      <TableCell>
-        <span className="font-medium text-text">
-          {material.nombre}
-        </span>
+      <TableCell className="min-w-36 font-medium">{material.nombre}</TableCell>
+      <TableCell>{MATERIAL_CATEGORY_LABELS[material.categoria]}</TableCell>
+      <TableCell>{MATERIAL_UNIT_LABELS[material.unidad_base]}</TableCell>
+      <TableCell><Badge variant={material.activo ? "success" : "neutral"}>{material.activo ? "Activo" : "Inactivo"}</Badge></TableCell>
+      <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">
+        {formatCurrency(material.precio_habitual)}
       </TableCell>
-
       <TableCell>
-        <span className="text-muted">
-          {MATERIAL_CATEGORY_LABELS[material.categoria]}
-        </span>
-      </TableCell>
-
-      <TableCell>
-        {material.unidad_base}
-      </TableCell>
-
-      <TableCell className="text-right font-medium whitespace-nowrap">
-        {material.precio_habitual.toLocaleString("es-ES", {
-          style: "currency",
-          currency: "EUR",
-          minimumFractionDigits: 2,
-        })}
-      </TableCell>
-
-      <TableCell>
-        <div className="flex flex-wrap gap-2">
-          {material.activo ? (
-            <>
-              <EditMaterialDialog material={material} />
-              <DeactivateMaterialDialog material={material} />
-            </>
-          ) : (
-            <>
-              <Badge variant="neutral">
-                Inactivo
-              </Badge>
-
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                disabled={pending}
-                onClick={handleReactivate}
-                className="h-9 w-9 p-0"
-                aria-label={`Reactivar material ${material.nombre}`}
-                title="Reactivar material"
-              >
-                <RotateCcw
-                  className="h-4 w-4"
-                  aria-hidden="true"
-                />
-              </Button>
-            </>
-          )}
-        </div>
+        <MaterialCatalogActions material={{ id: material.id, nombre: material.nombre, activo: material.activo }} />
       </TableCell>
     </TableRow>
   );

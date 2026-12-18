@@ -1,7 +1,7 @@
 import type { MaterialConsumption } from "@/types";
 
 export function calculateMaterialMetrics(
-  consumptions: MaterialConsumption[],
+  consumptions: readonly Pick<MaterialConsumption, "material_id" | "importe_total">[],
 ) {
   const totalConsumptions = consumptions.length;
 

@@ -158,13 +158,17 @@ export async function getMaterials(): Promise<Material[]> {
 export async function getMaterialById(
   id: string,
 ): Promise<Material | null> {
-  const supabase = await createClient();
+  if (!z.string().uuid().safeParse(id).success) return null;
+  const tenantId = await getMyTenantId();
+  if (!tenantId) return null;
 
+  const supabase = await createClient();
   const { data, error } = await supabase
     .from("materials")
     .select("*")
     .eq("id", id)
-    .single();
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
 
   if (error || !data) {
     return null;
