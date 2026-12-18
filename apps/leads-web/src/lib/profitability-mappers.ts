@@ -12,6 +12,13 @@ import type {
   ProjectRevenue,
 } from "@/types/profitability";
 
+export type ProjectBudget = Pick<Project, "approved_budget">;
+export type MaterialCostInput = Pick<MaterialConsumption,
+  "id" | "material_id" | "material_nombre_snapshot" | "cantidad" | "precio_snapshot" | "importe_total">;
+export type LabourCostInput = Pick<EmployeeWorkLog,
+  "id" | "employee_id" | "work_date" | "worked_minutes" | "pricing_model_snapshot" | "pricing_value_snapshot">;
+export type ExpenseCostInput = Pick<Gasto, "id" | "material" | "importe" | "cantidad">;
+
 function isValidAmount(value: number | null | undefined): value is number {
   return (
     typeof value === "number" &&
@@ -25,7 +32,7 @@ function roundCurrency(value: number): number {
 }
 
 export function mapProjectRevenue(
-  project: Project,
+  project: ProjectBudget,
 ): ProjectRevenue {
   return {
     amount: isValidAmount(project.approved_budget)
@@ -35,7 +42,7 @@ export function mapProjectRevenue(
 }
 
 export function mapMaterialConsumptionToProjectCost(
-  consumption: MaterialConsumption,
+  consumption: MaterialCostInput,
 ): ProjectCost {
   const quantity = isValidAmount(consumption.cantidad)
     ? consumption.cantidad
@@ -61,7 +68,7 @@ export function mapMaterialConsumptionToProjectCost(
 }
 
 export function mapEmployeeWorkLogToProjectCost(
-  workLog: EmployeeWorkLog,
+  workLog: LabourCostInput,
 ): ProjectCost | null {
   const cost = calculateWorkLogLabourCost(workLog);
   if (!cost) return null;
@@ -79,7 +86,7 @@ export function mapEmployeeWorkLogToProjectCost(
 }
 
 export function mapExpenseToProjectCost(
-  expense: Gasto,
+  expense: ExpenseCostInput,
 ): ProjectCost {
   const totalCost = isValidAmount(expense.importe)
     ? expense.importe
@@ -107,10 +114,10 @@ export function mapExpenseToProjectCost(
 }
 
 export function buildProjectFinancialData(
-  project: Project,
-  materialConsumptions: MaterialConsumption[],
-  workLogs: EmployeeWorkLog[],
-  expenses: Gasto[],
+  project: ProjectBudget,
+  materialConsumptions: MaterialCostInput[],
+  workLogs: LabourCostInput[],
+  expenses: ExpenseCostInput[],
 ): ProjectFinancialData {
   const materialCosts = materialConsumptions.map(
     mapMaterialConsumptionToProjectCost,

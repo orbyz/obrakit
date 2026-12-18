@@ -498,6 +498,7 @@ export async function createGastoAction(
   revalidatePath("/gastos");
 
   if (projectId) {
+    revalidatePath("/obras");
     revalidatePath(`/obras/${projectId}`);
   }
 
@@ -605,10 +606,10 @@ export async function updateGastoAction(
 
   revalidatePath("/gastos");
 
+  if (gasto.project_id || projectId) revalidatePath("/obras");
   if (gasto.project_id) {
     revalidatePath(`/obras/${gasto.project_id}`);
   }
-
   if (projectId && projectId !== gasto.project_id) {
     revalidatePath(`/obras/${projectId}`);
   }
@@ -676,6 +677,7 @@ export async function deleteGastoAction(
   revalidatePath("/gastos");
 
   if (gasto.project_id) {
+    revalidatePath("/obras");
     revalidatePath(`/obras/${gasto.project_id}`);
   }
 

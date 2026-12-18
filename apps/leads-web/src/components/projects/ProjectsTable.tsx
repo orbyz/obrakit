@@ -1,46 +1,26 @@
 import { Card } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-
-import type { Project } from "@/types";
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { ProjectDirectoryEntry } from "@/lib/project-directory";
 
 import { ProjectRow } from "./ProjectRow";
 
-type Props = {
-  projects: Project[];
-};
-
-export function ProjectsTable({ projects }: Props) {
+export function ProjectsTable({ projects }: { projects: ProjectDirectoryEntry[] }) {
   return (
     <Card className="overflow-hidden p-0">
       <Table size="md">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="w-[28%]">Obra</TableHead>
-            <TableHead className="w-[22%]">Cliente</TableHead>
-            <TableHead className="w-[15%]">Estado</TableHead>
-            <TableHead className="w-[15%]">Inicio</TableHead>
-            <TableHead className="w-[12%]">
-              Presupuesto
-            </TableHead>
-            <TableHead className="w-[8%] text-right">
-              Acciones
-            </TableHead>
+            <TableHead>Obra</TableHead>
+            <TableHead>Cliente</TableHead>
+            <TableHead>Estado</TableHead>
+            <TableHead>Inicio previsto</TableHead>
+            <TableHead>Presupuesto</TableHead>
+            <TableHead>Coste registrado</TableHead>
+            <TableHead>Acciones</TableHead>
           </TableRow>
         </TableHeader>
-
         <TableBody>
-          {projects.map((project) => (
-            <ProjectRow
-              key={project.id}
-              project={project}
-            />
-          ))}
+          {projects.map((project) => <ProjectRow key={project.id} project={project} />)}
         </TableBody>
       </Table>
     </Card>

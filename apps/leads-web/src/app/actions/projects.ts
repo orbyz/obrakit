@@ -130,6 +130,18 @@ export async function getProjectById(
   return data as Project | null;
 }
 
+export async function getProjectEditorData(id: string): Promise<Project | null> {
+  if (!z.string().uuid().safeParse(id).success) return null;
+  const tenantId = await getMyTenantId();
+  if (!tenantId) return null;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("projects").select("*")
+    .eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+  if (error) throw new Error("Could not load project editor", { cause: error });
+  return data as Project | null;
+}
+
 export async function getProjectByLeadId(
   leadId: string,
 ): Promise<Project | null> {

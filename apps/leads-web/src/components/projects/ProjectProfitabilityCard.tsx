@@ -3,6 +3,7 @@ import type { ProjectProfitability } from "@/types/profitability";
 
 interface ProjectProfitabilityCardProps {
   profitability: ProjectProfitability;
+  approvedBudget: number | null;
 }
 
 function formatCurrency(value: number): string {
@@ -21,6 +22,7 @@ function formatPercentage(value: number): string {
 
 export function ProjectProfitabilityCard({
   profitability,
+  approvedBudget,
 }: ProjectProfitabilityCardProps) {
   const isProfitable = profitability.grossProfit >= 0;
 
@@ -54,13 +56,13 @@ export function ProjectProfitabilityCard({
           </p>
 
           <p className="text-xl font-semibold">
-            {formatCurrency(profitability.revenue)} €
+            {approvedBudget == null ? "Sin indicar" : `${formatCurrency(approvedBudget)} €`}
           </p>
         </div>
 
         <div className="space-y-1">
           <p className="text-sm text-muted">
-            Coste actual
+            Coste registrado
           </p>
 
           <p className="text-xl font-semibold">

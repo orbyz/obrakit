@@ -4,13 +4,13 @@ import { useState, useTransition } from "react";
 
 import { updateProjectStatusAction } from "@/app/actions/projects";
 import {
-  PROJECT_STATUS,
   PROJECT_STATUS_TRANSITIONS,
 } from "@/lib/constants/project-status";
 import type { ProjectStatus } from "@/types";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+
+import { ProjectStatusBadge } from "./ProjectStatusBadge";
 
 type Props = {
   projectId: string;
@@ -62,9 +62,7 @@ export function ProjectStatusActions({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={PROJECT_STATUS[status].variant}>
-          {PROJECT_STATUS[status].label}
-        </Badge>
+        <ProjectStatusBadge status={status} />
 
         {availableStatuses.length > 0 && (
           <div className="relative">

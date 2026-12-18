@@ -66,6 +66,7 @@ const employeeWorkWeekSchema = workLogTimeSchema.extend({
 
 function revalidateWorkLogPaths(employeeId: string, projectId: string) {
   revalidatePath(`/empleados/${employeeId}`);
+  revalidatePath("/obras");
   revalidatePath(`/obras/${projectId}`);
   revalidatePath("/dashboard");
   revalidatePath("/rentabilidad");

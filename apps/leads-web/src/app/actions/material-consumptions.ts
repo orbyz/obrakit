@@ -336,6 +336,7 @@ export async function createMaterialConsumptionAction(
     };
   }
 
+  revalidatePath("/obras");
   revalidatePath(`/obras/${parsed.data.project_id}`);
 
   return {
@@ -419,6 +420,7 @@ export async function updateMaterialConsumptionAction(
     };
   }
 
+  revalidatePath("/obras");
   revalidatePath(
     `/obras/${currentConsumption.project_id}`,
   );
@@ -482,6 +484,7 @@ export async function deleteMaterialConsumptionAction(
     };
   }
 
+  revalidatePath("/obras");
   revalidatePath(
     `/obras/${currentConsumption.project_id}`,
   );
