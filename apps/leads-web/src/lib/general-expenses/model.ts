@@ -58,3 +58,14 @@ export function businessDate() {
 
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
+
+export function summarizeGeneralExpenses(expenses: readonly Pick<GeneralExpense, "amount" | "payment_date" | "expense_type">[]) {
+  return expenses.reduce((result, expense) => {
+    const cents = Math.round(expense.amount * 100);
+    result.total += cents;
+    if (expense.payment_date) result.paid += cents;
+    else result.unpaid += cents;
+    if (expense.expense_type === "fixed") result.fixed += cents;
+    return result;
+  }, { total: 0, paid: 0, unpaid: 0, fixed: 0 });
+}

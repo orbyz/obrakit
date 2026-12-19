@@ -1,80 +1,39 @@
 import type { RentabilidadPorTipo } from "@/app/actions/rentabilidad";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state/EmptyState";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatCurrency } from "@/lib/formatters/currency";
 
-const TIPO_LABEL: Record<string, string> = {
-  bano: "Baño",
-  cocina: "Cocina",
-  pintura: "Pintura",
-  integral: "Integral",
-  otro: "Otro",
+const labels: Record<string, string> = {
+  bano: "Baño", cocina: "Cocina", pintura: "Pintura", integral: "Integral", otro: "Otro",
 };
 
-interface TipoObraTableProps {
-  data: RentabilidadPorTipo[];
-}
-
-export default function TipoObraTable({ data }: TipoObraTableProps) {
-  if (data.length === 0) {
-    return <EmptyState title="Sin obras cerradas aún" />;
-  }
+export default function TipoObraTable({ data }: { data: RentabilidadPorTipo[] }) {
+  if (data.length === 0) return <EmptyState title="No hay obras finalizadas en este período" />;
 
   return (
-    <Table>
+    <Table aria-label="Rentabilidad por tipo de obra">
       <TableHeader>
         <TableRow>
           <TableHead>Tipo de obra</TableHead>
-          <TableHead className="text-right">Cerrados</TableHead>
-          <TableHead className="text-right">Facturado</TableHead>
-          <TableHead className="text-right">Gastado</TableHead>
-          <TableHead className="whitespace-nowrap text-right">
-            Margen €
-          </TableHead>
+          <TableHead className="text-right">Con presupuesto</TableHead>
+          <TableHead className="text-right">Presupuesto</TableHead>
+          <TableHead className="text-right">Coste registrado</TableHead>
+          <TableHead className="text-right">Margen</TableHead>
         </TableRow>
       </TableHeader>
-
       <TableBody>
         {data.map((row) => (
-          <TableRow key={row.tipo}>
+          <TableRow key={row.tipo ?? "sin-clasificar"}>
             <TableCell className="font-medium">
-              {TIPO_LABEL[row.tipo] ?? row.tipo}
+              {row.tipo ? labels[row.tipo] ?? row.tipo : "Sin clasificar"}
+              {row.costeProvisional && <p className="text-xs text-muted">Margen provisional</p>}
             </TableCell>
-
-            <TableCell className="text-right text-muted">
-              {row.cerrados}
-            </TableCell>
-
-            <TableCell className="whitespace-nowrap text-right">
-              {row.facturado.toLocaleString("es-ES", {
-                minimumFractionDigits: 0,
-              })}{" "}
-              €
-            </TableCell>
-
-            <TableCell className="whitespace-nowrap text-right text-warning">
-              {row.gastado.toLocaleString("es-ES", {
-                minimumFractionDigits: 0,
-              })}{" "}
-              €
-            </TableCell>
-
-            <TableCell
-              className={`whitespace-nowrap text-right font-semibold ${
-                row.margen >= 0 ? "text-success" : "text-danger"
-              }`}
-            >
-              {row.margen.toLocaleString("es-ES", {
-                minimumFractionDigits: 0,
-              })}{" "}
-              €
-            </TableCell>
+            <TableCell className="whitespace-nowrap text-right">{row.conPresupuesto} de {row.obras}</TableCell>
+            {[row.presupuesto, row.coste, row.margen].map((value, index) => (
+              <TableCell key={index} className="whitespace-nowrap text-right tabular-nums">
+                {row.conPresupuesto ? formatCurrency(value) : "—"}
+              </TableCell>
+            ))}
           </TableRow>
         ))}
       </TableBody>

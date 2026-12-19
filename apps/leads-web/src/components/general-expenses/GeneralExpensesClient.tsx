@@ -23,6 +23,7 @@ import { formatCurrency } from "@/lib/formatters/currency";
 import {
   expenseCategories,
   expenseStatus,
+  summarizeGeneralExpenses,
   type GeneralExpense,
 } from "@/lib/general-expenses/model";
 import { GeneralExpenseDialog } from "./GeneralExpenseDialog";
@@ -112,17 +113,7 @@ export function GeneralExpensesClient({
     );
   }
 
-  const totals = expenses.reduce(
-    (result, expense) => {
-      const cents = Math.round(expense.amount * 100);
-      result.total += cents;
-      if (expense.payment_date) result.paid += cents;
-      else result.unpaid += cents;
-      if (expense.expense_type === "fixed") result.fixed += cents;
-      return result;
-    },
-    { total: 0, paid: 0, unpaid: 0, fixed: 0 },
-  );
+  const totals = summarizeGeneralExpenses(expenses);
 
   const term = normalize(search.trim());
   const filtered = expenses.filter((expense) => {

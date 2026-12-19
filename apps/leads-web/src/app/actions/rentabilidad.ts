@@ -1,241 +1,131 @@
-"use server";
+import "server-only";
 
-import { cache } from "react";
 import { collectById, idPageSize } from "@/lib/supabase/read-by-id";
 import { createClient } from "@/lib/supabase/server";
+import type { ProjectProfitability } from "@/types/profitability";
 
-import { getProjects } from "./projects";
 import { getProjectDashboard } from "./project-dashboard";
-
-export interface RentabilidadPorTipo {
-  tipo: string;
-  cerrados: number;
-  facturado: number;
-  gastado: number;
-  margen: number;
-}
-
-export interface ResumenGeneral {
-  totalFacturado: number;
-  totalGastado: number;
-  margenNeto: number;
-  leadsCerrados: number;
-  tasaCierreGlobal: number;
-  obrasConCostesIncompletos: number;
-}
+import { getProjects } from "./projects";
 
 export interface RentabilidadPorObra {
   id: string;
   nombre: string;
-  facturado: number;
-  gastado: number;
+  presupuesto: number | null;
+  coste: number;
+  margen: number | null;
+  porcentaje: number | null;
+  costeProvisional: boolean;
+}
+
+export interface RentabilidadPorTipo {
+  tipo: string | null;
+  obras: number;
+  conPresupuesto: number;
+  presupuesto: number;
+  coste: number;
   margen: number;
-  margenPorcentaje: number;
-  hasUncalculatedLaborCost: boolean;
+  costeProvisional: boolean;
 }
 
-interface ProjectProfitabilityContext {
-  id: string;
-  name: string;
-  tenantId: string;
-  leadId: string | null;
-  revenue: number;
-  totalCost: number;
-  grossProfit: number;
-  margin: number;
-  hasUncalculatedLaborCost: boolean;
+interface ObraConCostes extends RentabilidadPorObra {
+  tipo: string | null;
+  costes: ProjectProfitability;
 }
 
-const getProjectsForProfitability = cache(getProjects);
+async function getLeadTypes(tenantId: string, leadIds: string[]) {
+  const types = new Map<string, string>();
+  if (leadIds.length === 0) return types;
 
-const getCompletedProjects = cache(async () => {
-  const projects = await getProjectsForProfitability();
+  const supabase = await createClient();
+  for (let offset = 0; offset < leadIds.length; offset += 100) {
+    const ids = leadIds.slice(offset, offset + 100);
+    const leads = await collectById<{ id: string; tipo_obra: string | null }>((afterId) => {
+      let query = supabase.from("leads")
+        .select("id, tipo_obra")
+        .eq("tenant_id", tenantId)
+        .in("id", ids)
+        .order("id", { ascending: true })
+        .limit(idPageSize);
+      if (afterId !== undefined) query = query.gt("id", afterId);
+      return query;
+    });
+    for (const lead of leads) {
+      if (lead.tipo_obra) types.set(lead.id, lead.tipo_obra);
+    }
+  }
+  return types;
+}
 
-  const completedProjects = projects.filter(
-    (project) => project.status === "completed",
-  );
+function sumCurrency(works: ObraConCostes[], getAmount: (work: ObraConCostes) => number) {
+  return works.reduce((total, work) => total + Math.round(getAmount(work) * 100), 0) / 100;
+}
 
-  const dashboards = await Promise.all(
-    completedProjects.map((project) =>
-      getProjectDashboard(project.id),
-    ),
-  );
-
-  return completedProjects
-    .map((project, index) => {
-      const dashboard = dashboards[index];
-
-      if (!dashboard) {
-        return null;
-      }
-
-      return {
-        id: project.id,
-        name: project.name,
-        tenantId: project.tenant_id,
-        leadId: project.lead_id,
-        revenue: dashboard.profitability.revenue,
-        totalCost: dashboard.profitability.totalCost,
-        grossProfit: dashboard.profitability.grossProfit,
-        margin: dashboard.profitability.margin,
-        hasUncalculatedLaborCost:
-          dashboard.profitability.hasUncalculatedLaborCost,
-      } satisfies ProjectProfitabilityContext;
-    })
-    .filter(
-      (project): project is ProjectProfitabilityContext =>
-        project !== null,
-    );
-});
-
-// ── Resumen general ────────────────────────────────────────────────
-
-export async function getResumenGeneral(): Promise<ResumenGeneral> {
-  const [projects, allProjects] = await Promise.all([
-    getCompletedProjects(),
-    getProjectsForProfitability(),
-  ]);
-
-  const totalFacturado = projects.reduce(
-    (total, project) => total + project.revenue,
-    0,
-  );
-
-  const totalGastado = projects.reduce(
-    (total, project) => total + project.totalCost,
-    0,
-  );
-
-  const margenNeto = projects.reduce(
-    (total, project) => total + project.grossProfit,
-    0,
-  );
-
-  const obrasConCostesIncompletos = projects.filter(
-    (project) => project.hasUncalculatedLaborCost,
-  ).length;
+function summarize(works: ObraConCostes[]) {
+  const comparable = works.filter((work) => work.presupuesto !== null);
+  const presupuesto = sumCurrency(comparable, (work) => work.presupuesto ?? 0);
+  const coste = sumCurrency(comparable, (work) => work.coste);
+  const margen = sumCurrency(comparable, (work) => work.margen ?? 0);
 
   return {
-    totalFacturado,
-    totalGastado,
-    margenNeto,
-    leadsCerrados: projects.length,
-    tasaCierreGlobal:
-      allProjects.length > 0
-        ? Math.round((projects.length / allProjects.length) * 100)
-        : 0,
-    obrasConCostesIncompletos,
+    obras: works.length,
+    conPresupuesto: comparable.length,
+    presupuesto,
+    coste,
+    margen,
+    porcentaje: presupuesto > 0 ? margen / presupuesto * 100 : null,
+    costeProvisional: comparable.some((work) => work.costeProvisional),
+    obrasConCosteProvisional: works.filter((work) => work.costeProvisional).length,
+    materiales: sumCurrency(comparable, (work) => work.costes.materialCost),
+    manoDeObra: comparable.length && comparable.some((work) => work.costes.laborCost !== null)
+      ? sumCurrency(comparable, (work) => work.costes.laborCost ?? 0)
+      : null,
+    gastosDeObra: sumCurrency(comparable, (work) => work.costes.expenseCost),
   };
 }
 
-// ── Rentabilidad por tipo de obra ──────────────────────────────────
+export async function getRentabilidad(tenantId: string, month: string | null) {
+  const projects = (await getProjects()).filter((project) =>
+    project.tenant_id === tenantId && project.status === "completed" &&
+    (!month || project.actual_end_date?.slice(0, 7) === month),
+  );
+  const leadIds = [...new Set(projects.flatMap((project) => project.lead_id ? [project.lead_id] : []))];
+  const leadTypes = await getLeadTypes(tenantId, leadIds);
+  const works: ObraConCostes[] = [];
 
-async function getLeadTypesByTenant(projects: readonly ProjectProfitabilityContext[]) {
-  const idsByTenant = new Map<string, Set<string>>();
-  for (const { tenantId, leadId } of projects) {
-    if (!leadId) continue;
-    const ids = idsByTenant.get(tenantId) ?? new Set<string>();
-    ids.add(leadId);
-    idsByTenant.set(tenantId, ids);
-  }
+  for (let start = 0; start < projects.length; start += 8) {
+    const dashboards = await Promise.all(projects.slice(start, start + 8)
+      .map((project) => getProjectDashboard(project.id)));
 
-  const typesByTenant = new Map<string, Map<string, string>>();
-  if (idsByTenant.size === 0) return typesByTenant;
-
-  const supabase = await createClient();
-  // Bound the URL length independently of PostgREST's response row cap.
-  const maxLeadIdsPerQuery = 100;
-  for (const [tenantId, ids] of idsByTenant) {
-    const orderedIds = [...ids].sort();
-    const types = new Map<string, string>();
-    for (let offset = 0; offset < orderedIds.length; offset += maxLeadIdsPerQuery) {
-      const chunk = orderedIds.slice(offset, offset + maxLeadIdsPerQuery);
-      try {
-        const leads = await collectById<{ id: string; tipo_obra: string | null }>((afterId) => {
-          let query = supabase.from("leads")
-            .select("id, tipo_obra")
-            .eq("tenant_id", tenantId)
-            .in("id", chunk)
-            .order("id", { ascending: true })
-            .limit(idPageSize);
-          if (afterId !== undefined) query = query.gt("id", afterId);
-          return query;
-        });
-        for (const lead of leads) types.set(lead.id, lead.tipo_obra ?? "otro");
-      } catch (error) {
-        throw new Error("Could not load lead types for project profitability", { cause: error });
-      }
+    for (const dashboard of dashboards) {
+      if (!dashboard || dashboard.project.tenant_id !== tenantId) continue;
+      const { project, profitability } = dashboard;
+      const budget = project.approved_budget;
+      const hasBudget = typeof budget === "number" && Number.isFinite(budget) && budget >= 0;
+      works.push({
+        id: project.id,
+        nombre: project.name,
+        tipo: project.lead_id ? leadTypes.get(project.lead_id) ?? null : null,
+        presupuesto: hasBudget ? profitability.revenue : null,
+        coste: profitability.totalCost,
+        margen: hasBudget ? profitability.grossProfit : null,
+        porcentaje: hasBudget && profitability.revenue > 0 ? profitability.margin : null,
+        costeProvisional: profitability.hasUncalculatedLaborCost,
+        costes: profitability,
+      });
     }
-    typesByTenant.set(tenantId, types);
-  }
-  return typesByTenant;
-}
-
-export async function getRentabilidadPorTipo(): Promise<
-  RentabilidadPorTipo[]
-> {
-  const projects = await getCompletedProjects();
-
-  if (projects.length === 0) {
-    return [];
   }
 
-  const leadTypes = await getLeadTypesByTenant(projects);
-
-  const tipoMap: Record<
-    string,
-    {
-      cerrados: number;
-      facturado: number;
-      gastado: number;
-    }
-  > = {};
-
-  for (const project of projects) {
-    const tipo = project.leadId
-      ? leadTypes.get(project.tenantId)?.get(project.leadId) ?? "otro"
-      : "otro";
-
-    if (!tipoMap[tipo]) {
-      tipoMap[tipo] = {
-        cerrados: 0,
-        facturado: 0,
-        gastado: 0,
-      };
-    }
-
-    tipoMap[tipo].cerrados += 1;
-    tipoMap[tipo].facturado += project.revenue;
-    tipoMap[tipo].gastado += project.totalCost;
+  const groups = new Map<string | null, ObraConCostes[]>();
+  for (const work of works) {
+    const group = groups.get(work.tipo);
+    if (group) group.push(work);
+    else groups.set(work.tipo, [work]);
   }
-
-  return Object.entries(tipoMap)
-    .map(([tipo, data]) => ({
-      tipo,
-      cerrados: data.cerrados,
-      facturado: data.facturado,
-      gastado: data.gastado,
-      margen: data.facturado - data.gastado,
-    }))
-    .sort((a, b) => b.margen - a.margen);
-}
-
-// ── Rentabilidad por obra ──────────────────────────────────────────
-
-export async function getRentabilidadPorObra(): Promise<
-  RentabilidadPorObra[]
-> {
-  const projects = await getCompletedProjects();
-
-  return projects
-    .map((project) => ({
-      id: project.id,
-      nombre: project.name,
-      facturado: project.revenue,
-      gastado: project.totalCost,
-      margen: project.grossProfit,
-      margenPorcentaje: project.margin,
-      hasUncalculatedLaborCost: project.hasUncalculatedLaborCost,
-    }))
-    .sort((a, b) => b.margen - a.margen);
+  const byType: RentabilidadPorTipo[] = Array.from(groups, ([tipo, group]) => ({ tipo, ...summarize(group) }));
+  byType.sort((a, b) => Number(b.conPresupuesto > 0) - Number(a.conPresupuesto > 0) || b.margen - a.margen);
+  const byWork: RentabilidadPorObra[] = works.map(({
+    id, nombre, presupuesto, coste, margen, porcentaje, costeProvisional,
+  }) => ({ id, nombre, presupuesto, coste, margen, porcentaje, costeProvisional }));
+  byWork.sort((a, b) => (b.margen ?? -Infinity) - (a.margen ?? -Infinity) || a.nombre.localeCompare(b.nombre, "es"));
+  return { summary: summarize(works), byWork, byType };
 }
