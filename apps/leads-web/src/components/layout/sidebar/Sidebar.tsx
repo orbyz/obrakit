@@ -13,6 +13,7 @@ import {
   Package,
   Receipt,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -105,13 +106,6 @@ export function Sidebar({ email }: SidebarProps) {
             icon={<Package size={18} />}
             onNavigate={closeSidebar}
           />
-
-          <SidebarLink
-            href="/materiales"
-            label="Gastos"
-            disabled
-            icon={<Receipt size={18} />}
-          />
         </div>
       </section>
 
@@ -151,6 +145,12 @@ export function Sidebar({ email }: SidebarProps) {
             href="/facturacion"
             label="Facturación"
             icon={<Receipt size={18} />}
+            onNavigate={closeSidebar}
+          />
+          <SidebarLink
+            href="/gastos-generales"
+            label="Gastos generales"
+            icon={<Wallet size={18} />}
             onNavigate={closeSidebar}
           />
           <SidebarLink
