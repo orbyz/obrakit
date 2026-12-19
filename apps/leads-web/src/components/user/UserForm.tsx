@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
-import { useFormStatus } from "react-dom";
+import { Pencil } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import {
   updateEmailAction,
@@ -9,243 +9,185 @@ import {
   updateProfileAction,
   type UserActionState,
 } from "@/app/actions/user";
+import { Alert } from "@/components/ui/alert/Alert";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/dialog/Sheet";
+import { Input, Label } from "@/components/ui/forms";
+import { PageSection } from "@/components/ui/page-section/PageSection";
 import { toast } from "@/components/ui/toast/toast";
 import type { Profile } from "@/types";
 
-const initialState: UserActionState = {
-  error: null,
-  success: null,
-};
-
-interface UserFormProps {
-  profile: Profile;
-  email: string;
-}
-
-interface SectionProps {
+function AccountEditor({ title, description, submitLabel, action, onSuccess, children }: {
   title: string;
   description: string;
-  children: React.ReactNode;
-}
-
-function Section({
-  title,
-  description,
-  children,
-}: SectionProps) {
-  return (
-    <section className="rounded-lg border border-border bg-surface p-6 shadow-sm">
-      <div className="mb-6">
-        <h2 className="text-lg font-semibold text-text">{title}</h2>
-        <p className="mt-1 text-sm text-muted">{description}</p>
-      </div>
-
-      {children}
-    </section>
-  );
-}
-
-function SubmitButton({
-  children,
-}: {
-  children: React.ReactNode;
+  submitLabel: string;
+  action: (state: UserActionState, data: FormData) => Promise<UserActionState>;
+  onSuccess?: (message: string) => void;
+  children: ReactNode;
 }) {
-  const { pending } = useFormStatus();
-
-  return (
-    <Button type="submit" disabled={pending}>
-      {pending ? "Guardando..." : children}
-    </Button>
-  );
-}
-
-function useUserToast(state: UserActionState) {
-  const previousState = useRef(state);
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const dirty = useRef(false);
+  const saving = useRef(false);
+  const keepEditing = useRef<HTMLButtonElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (state === previousState.current) {
-      return;
+    if (confirm) {
+      keepEditing.current?.focus();
+    } else {
+      previousFocus.current?.focus();
+      previousFocus.current = null;
     }
+  }, [confirm]);
 
-    previousState.current = state;
+  function close() {
+    dirty.current = false;
+    previousFocus.current = null;
+    setOpen(false);
+    setError("");
+    setConfirm(false);
+  }
 
-    if (state.error) {
-      toast.error(state.error);
-      return;
+  function requestClose() {
+    if (saving.current) return;
+    if (!dirty.current) {
+      close();
+    } else if (!confirm) {
+      previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setConfirm(true);
     }
+  }
 
-    if (state.success) {
-      toast.success(state.success);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving.current) return;
+    const data = new FormData(event.currentTarget);
+    saving.current = true;
+    setPending(true);
+    setError("");
+
+    try {
+      const result = await action({ error: null, success: null }, data);
+      if (result.success) {
+        onSuccess?.(result.success);
+        toast.success(result.success);
+        close();
+      } else {
+        setError(result.error ?? "No se pudieron guardar los cambios.");
+      }
+    } catch {
+      setError("No se pudieron guardar los cambios. Vuelve a intentarlo.");
+    } finally {
+      saving.current = false;
+      setPending(false);
     }
-  }, [state]);
-}
-
-const inputClassName =
-  "h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-text outline-none transition placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/20";
-
-const labelClassName =
-  "mb-2 block text-sm font-medium text-text";
-
-export default function UserForm({
-  profile,
-  email,
-}: UserFormProps) {
-  const [profileState, profileAction] = useActionState(
-    updateProfileAction,
-    initialState,
-  );
-
-  const [emailState, emailAction] = useActionState(
-    updateEmailAction,
-    initialState,
-  );
-
-  const [passwordState, passwordAction] = useActionState(
-    updatePasswordAction,
-    initialState,
-  );
-
-  useUserToast(profileState);
-  useUserToast(emailState);
-  useUserToast(passwordState);
+  }
 
   return (
-    <div className="space-y-6">
-      <Section
-        title="Información personal"
-        description="Actualiza los datos personales asociados a tu cuenta."
+    <Sheet open={open} onOpenChange={(next) => next ? setOpen(true) : requestClose()}>
+      <SheetTrigger asChild>
+        <Button size="sm" variant="outline"><Pencil size={15} aria-hidden="true" /> {title}</Button>
+      </SheetTrigger>
+      <SheetContent
+        onEscapeKeyDown={(event) => {
+          event.preventDefault();
+          if (confirm) setConfirm(false);
+          else requestClose();
+        }}
+        onInteractOutside={(event) => { event.preventDefault(); requestClose(); }}
       >
-        <form action={profileAction} className="space-y-6">
-          <div>
-            <label htmlFor="full_name" className={labelClassName}>
-              Nombre completo
-            </label>
-
-            <input
-              id="full_name"
-              name="full_name"
-              type="text"
-              defaultValue={profile.full_name ?? ""}
-              autoComplete="name"
-              maxLength={150}
-              required
-              className={inputClassName}
-            />
+        <header className="shrink-0 p-4 sm:p-6">
+          <SheetTitle>{title}</SheetTitle>
+          <SheetDescription className="mt-1">{description}</SheetDescription>
+        </header>
+        {confirm && (
+          <div role="group" aria-label="Confirmación de descarte" className="mx-4 mb-4 shrink-0 space-y-3 rounded-lg border border-border bg-surface-muted p-3 sm:mx-6">
+            <p className="text-sm font-semibold">¿Descartar los cambios sin guardar?</p>
+            <div className="flex flex-wrap gap-2">
+              <Button ref={keepEditing} size="sm" variant="outline" onClick={() => setConfirm(false)}>Seguir editando</Button>
+              <Button size="sm" variant="danger" onClick={close}>Descartar cambios</Button>
+            </div>
           </div>
-
-          <div>
-            <label htmlFor="phone" className={labelClassName}>
-              Teléfono móvil
-            </label>
-
-            <input
-              id="phone"
-              name="phone"
-              type="tel"
-              defaultValue={profile.phone ?? ""}
-              autoComplete="tel"
-              maxLength={30}
-              className={inputClassName}
-            />
-          </div>
-
-          <div className="flex justify-end">
-            <SubmitButton>Guardar cambios</SubmitButton>
-          </div>
+        )}
+        <form inert={confirm} onSubmit={submit}
+          onChange={() => { dirty.current = true; }}
+          className="flex min-h-0 flex-1 flex-col">
+          <fieldset disabled={pending} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-4 pb-6 sm:px-6">
+            {error && <Alert variant="error">{error}</Alert>}
+            {children}
+          </fieldset>
+          <footer className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-border p-4 sm:px-6">
+            <Button variant="outline" disabled={pending} onClick={requestClose}>Cancelar</Button>
+            <Button type="submit" disabled={pending}>{pending ? "Guardando…" : submitLabel}</Button>
+          </footer>
         </form>
-      </Section>
+      </SheetContent>
+    </Sheet>
+  );
+}
 
-      <Section
-        title="Cuenta"
-        description="Gestiona la dirección de email asociada a tu cuenta."
-      >
-        <form action={emailAction} className="space-y-6">
+export default function UserForm({ profile, email }: { profile: Profile; email: string }) {
+  const [emailNotice, setEmailNotice] = useState("");
+
+  return (
+    <>
+      <PageSection title="Perfil personal" actions={
+        <AccountEditor title="Editar perfil" description="Actualiza tu nombre y teléfono móvil."
+          submitLabel="Guardar cambios" action={updateProfileAction}>
+          <div className="space-y-1">
+            <Label htmlFor="user-full-name">Nombre completo</Label>
+            <Input id="user-full-name" name="full_name" defaultValue={profile.full_name ?? ""} autoComplete="name" maxLength={150} required />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="user-phone">Teléfono móvil</Label>
+            <Input id="user-phone" name="phone" type="tel" defaultValue={profile.phone ?? ""} autoComplete="tel" maxLength={30} />
+          </div>
+        </AccountEditor>
+      }>
+        <dl className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label
-              htmlFor="current_email"
-              className={labelClassName}
-            >
-              Email actual
-            </label>
-
-            <input
-              id="current_email"
-              type="email"
-              value={email}
-              disabled
-              className={inputClassName}
-            />
+            <dt className="text-sm text-muted">Nombre completo</dt>
+            <dd className="mt-1 break-words text-sm font-medium">{profile.full_name?.trim() || "Sin indicar"}</dd>
           </div>
-
           <div>
-            <label htmlFor="email" className={labelClassName}>
-              Nuevo email
-            </label>
-
-            <input
-              id="email"
-              name="email"
-              type="email"
-              defaultValue={email}
-              autoComplete="email"
-              maxLength={254}
-              required
-              className={inputClassName}
-            />
+            <dt className="text-sm text-muted">Teléfono móvil</dt>
+            <dd className="mt-1 break-words text-sm font-medium">{profile.phone?.trim() || "Sin indicar"}</dd>
           </div>
+        </dl>
+      </PageSection>
 
-          <div className="flex justify-end">
-            <SubmitButton>Actualizar email</SubmitButton>
-          </div>
-        </form>
-      </Section>
-
-      <Section
-        title="Seguridad"
-        description="Cambia la contraseña utilizada para acceder a tu cuenta."
-      >
-        <form action={passwordAction} className="space-y-6">
-          <div>
-            <label htmlFor="password" className={labelClassName}>
-              Nueva contraseña
-            </label>
-
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              minLength={6}
-              required
-              className={inputClassName}
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="confirmPassword"
-              className={labelClassName}
-            >
-              Confirmar contraseña
-            </label>
-
-            <input
-              id="confirmPassword"
-              name="confirmPassword"
-              type="password"
-              autoComplete="new-password"
-              minLength={6}
-              required
-              className={inputClassName}
-            />
-          </div>
-
-          <div className="flex justify-end">
-            <SubmitButton>Cambiar contraseña</SubmitButton>
-          </div>
-        </form>
-      </Section>
-    </div>
+      <PageSection title="Acceso y seguridad" actions={
+        <>
+          <AccountEditor title="Cambiar correo" description="El cambio requiere confirmación por correo."
+            submitLabel="Solicitar cambio" action={updateEmailAction} onSuccess={setEmailNotice}>
+            <p className="break-words text-sm text-muted">Correo actual <span className="font-medium text-text">{email || "Sin indicar"}</span></p>
+            <div className="space-y-1">
+              <Label htmlFor="user-email">Nuevo correo electrónico</Label>
+              <Input id="user-email" name="email" type="email" autoComplete="email" maxLength={254} required />
+            </div>
+          </AccountEditor>
+          <AccountEditor title="Cambiar contraseña" description="Introduce y confirma la nueva contraseña de tu cuenta."
+            submitLabel="Guardar contraseña" action={updatePasswordAction}>
+            <div className="space-y-1">
+              <Label htmlFor="user-password">Nueva contraseña</Label>
+              <Input id="user-password" name="password" type="password" autoComplete="new-password" minLength={6} required />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="user-confirm-password">Confirmar contraseña</Label>
+              <Input id="user-confirm-password" name="confirmPassword" type="password" autoComplete="new-password" minLength={6} required />
+            </div>
+          </AccountEditor>
+        </>
+      }>
+        <dl>
+          <dt className="text-sm text-muted">Correo de acceso</dt>
+          <dd className="mt-1 break-words text-sm font-medium">{email || "Sin indicar"}</dd>
+        </dl>
+        {emailNotice && <p role="status" className="mt-4 text-sm text-muted">{emailNotice}</p>}
+      </PageSection>
+    </>
   );
 }

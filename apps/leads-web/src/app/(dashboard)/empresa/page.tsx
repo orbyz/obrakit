@@ -4,18 +4,19 @@ import { z } from "zod";
 
 import EmpresaForm from "@/components/empresa/EmpresaForm";
 import { companySections } from "@/components/empresa/company-sections";
+import { CompanySubscription } from "@/components/subscription/CompanySubscription";
 import { Alert } from "@/components/ui/alert/Alert";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header/PageHeader";
 import { PageSection } from "@/components/ui/page-section/PageSection";
 import { getMissingInvoiceCompanyBasics, invoiceCompanyFields } from "@/lib/invoice-draft-review";
-import { getCurrentTenant } from "@/lib/tenant/context";
+import { getCurrentSubscription, getCurrentTenant } from "@/lib/tenant/context";
 
 export default async function EmpresaPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [tenant, params] = await Promise.all([getCurrentTenant(), searchParams]);
+  const [tenant, subscription, params] = await Promise.all([getCurrentTenant(), getCurrentSubscription(), searchParams]);
   if (!tenant) {
     return (
       <div className="mx-auto max-w-5xl">
@@ -59,6 +60,7 @@ export default async function EmpresaPage({ searchParams }: {
           )}
         </Card>
       </div>
+      <CompanySubscription subscription={subscription} />
       {companySections.map(({ id, title, fields }) => {
         const initialField = fields.some(({ name }) => name === field) ? field : undefined;
         return (

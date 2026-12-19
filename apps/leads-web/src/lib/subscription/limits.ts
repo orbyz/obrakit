@@ -24,20 +24,13 @@ const PLAN_LIMITS: Record<string, PlanLimits> = {
   },
 };
 
+export function getPlanLimits(planSlug: string): PlanLimits | undefined {
+  return Object.hasOwn(PLAN_LIMITS, planSlug) ? PLAN_LIMITS[planSlug] : undefined;
+}
+
 export async function getCurrentPlanLimits(): Promise<PlanLimits> {
   const plan = await getCurrentPlan();
-
-  if (!plan) {
-    return {
-      activeProjects: 0,
-    };
-  }
-
-  return (
-    PLAN_LIMITS[plan.slug] ?? {
-      activeProjects: 0,
-    }
-  );
+  return (plan && getPlanLimits(plan.slug)) || { activeProjects: 0 };
 }
 
 export async function getActiveProjectsCount(): Promise<number> {
