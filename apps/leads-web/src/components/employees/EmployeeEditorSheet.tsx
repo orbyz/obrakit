@@ -15,6 +15,7 @@ import { EmployeeForm, type EmployeeFormGuard } from "./EmployeeForm";
 type EditorProps = ({ mode: "create"; employeeId?: never } | { mode: "edit"; employeeId: string }) & {
   trigger?: ReactElement;
   onExternalClose?: () => void;
+  onSuccess?: () => void;
 };
 
 type EmployeeData = NonNullable<Awaited<ReturnType<typeof getEmployeeEditorData>>>;
@@ -51,7 +52,7 @@ function EditForm({ employeeId, onGuardChange, onCancel, onSuccess }: {
   return <EmployeeForm mode="edit" employee={data} onSuccess={onSuccess} sheet={{ onGuardChange, onCancel }} />;
 }
 
-export function EmployeeEditorSheet({ mode, employeeId, trigger, onExternalClose }: EditorProps) {
+export function EmployeeEditorSheet({ mode, employeeId, trigger, onExternalClose, onSuccess }: EditorProps) {
   const [open, setOpen] = useState(Boolean(onExternalClose));
   const [confirm, setConfirm] = useState(false);
   const [session, setSession] = useState(0);
@@ -79,6 +80,11 @@ export function EmployeeEditorSheet({ mode, employeeId, trigger, onExternalClose
     previousFocus.current = null;
     setOpen(false);
     setConfirm(false);
+  }
+
+  function closeAfterSave() {
+    close();
+    onSuccess?.();
   }
 
   function requestClose() {
@@ -128,8 +134,8 @@ export function EmployeeEditorSheet({ mode, employeeId, trigger, onExternalClose
           </div>
         )}
         <div className="flex min-h-0 flex-1 flex-col" inert={confirm}>
-          {editing ? <EditForm key={`${employeeId}-${session}`} employeeId={employeeId} onGuardChange={updateGuard} onCancel={requestClose} onSuccess={close} />
-            : <EmployeeForm key={`create-${session}`} onSuccess={close} sheet={{ onGuardChange: updateGuard, onCancel: requestClose }} />}
+          {editing ? <EditForm key={`${employeeId}-${session}`} employeeId={employeeId} onGuardChange={updateGuard} onCancel={requestClose} onSuccess={closeAfterSave} />
+            : <EmployeeForm key={`create-${session}`} onSuccess={closeAfterSave} sheet={{ onGuardChange: updateGuard, onCancel: requestClose }} />}
         </div>
       </SheetContent>
     </Sheet>
