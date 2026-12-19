@@ -157,28 +157,31 @@ export default async function InvoiceDraftReviewPage({
     },
   ];
 
-  function issueHref(target: keyof typeof editLabels) {
-    return target === "empresa" ? "/empresa" : `${draftUrl}#${target}`;
+  function issueHref({ target, companyField }: (typeof pending)[number]) {
+    if (target !== "empresa") return `${draftUrl}#${target}`;
+    const query = new URLSearchParams({ borrador: id });
+    if (companyField) query.set("campo", companyField);
+    return `/empresa?${query}`;
   }
 
   function renderIssues(issues: typeof pending) {
     return (
       <ul className="divide-y divide-border">
-        {issues.map(({ field, message, target }) => (
+        {issues.map((issue) => (
           <li
-            key={message}
+            key={issue.message}
             className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
           >
             <div className="min-w-0">
-              <p className="text-sm font-semibold">{field}</p>
-              <p className="mt-1 text-sm leading-5 text-muted">{message}</p>
+              <p className="text-sm font-semibold">{issue.field}</p>
+              <p className="mt-1 text-sm leading-5 text-muted">{issue.message}</p>
             </div>
             {access?.canEdit && (
               <Link
-                href={issueHref(target)}
+                href={issueHref(issue)}
                 className="inline-flex w-fit shrink-0 items-center gap-1 rounded-md py-1 text-sm font-medium underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
-                {editLabels[target]} <ArrowRight size={14} aria-hidden />
+                {editLabels[issue.target]} <ArrowRight size={14} aria-hidden />
               </Link>
             )}
           </li>
@@ -231,7 +234,7 @@ export default async function InvoiceDraftReviewPage({
               <div className="mt-3 space-y-2">
                 <p className="text-sm text-text"><strong>{firstIssue.field}.</strong> {firstIssue.message}</p>
                 {access.canEdit && (
-                  <Link href={issueHref(firstIssue.target)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                  <Link href={issueHref(firstIssue)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                     {editLabels[firstIssue.target]} <ArrowRight size={14} aria-hidden="true" />
                   </Link>
                 )}

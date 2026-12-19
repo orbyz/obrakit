@@ -143,6 +143,9 @@ export async function updateTenantAction(
   }
 
   revalidatePath("/empresa");
+  revalidatePath("/facturacion");
+  revalidatePath("/facturacion/[id]/revision", "page");
+  revalidatePath("/presupuestos/[quoteId]", "page");
 
   return {
     error: null,

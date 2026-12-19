@@ -6,13 +6,14 @@ import {
   type InvoiceDraft,
 } from "./invoice-draft";
 
-type Business = Pick<
-  Tenant,
-  "nombre_legal" | "nif" | "direccion" | "codigo_postal" | "ciudad"
->;
+export const invoiceCompanyFields = ["nombre_legal", "nif", "direccion", "codigo_postal", "ciudad"] as const;
+type InvoiceCompanyField = (typeof invoiceCompanyFields)[number];
+type Business = Pick<Tenant, InvoiceCompanyField>;
+
 type ReviewIssue = {
   field: string;
   message: string;
+  companyField?: InvoiceCompanyField;
   target:
     | "empresa"
     | "clientName"
@@ -37,13 +38,7 @@ function hasSpanishTaxIdFormat(value: string) {
   );
 }
 
-export function getMissingInvoiceDraftBasics(
-  draft: Pick<
-    InvoiceDraft,
-    "clientName" | "clientTaxId" | "clientAddress" | "operationDate" | "lines"
-  >,
-  business: Business,
-) {
+export function getMissingInvoiceCompanyBasics(business: Business) {
   const pending: ReviewIssue[] = [];
 
   if (!business.nombre_legal?.trim()) {
@@ -51,6 +46,7 @@ export function getMissingInvoiceDraftBasics(
       field: "Empresa",
       message: "Completa el nombre legal del emisor.",
       target: "empresa",
+      companyField: "nombre_legal",
     });
   }
   if (!business.nif?.trim()) {
@@ -58,26 +54,38 @@ export function getMissingInvoiceDraftBasics(
       field: "Empresa",
       message: "Introduce el NIF del emisor.",
       target: "empresa",
+      companyField: "nif",
     });
   } else if (!hasSpanishTaxIdFormat(business.nif)) {
     pending.push({
       field: "Empresa",
       message: "Revisa el formato del NIF del emisor.",
       target: "empresa",
+      companyField: "nif",
     });
   }
-  if (
-    !business.direccion?.trim() ||
-    !business.codigo_postal?.trim() ||
-    !business.ciudad?.trim()
-  ) {
+  const addressFields = ["direccion", "codigo_postal", "ciudad"] as const;
+  const addressField = addressFields.find((field) => !business[field]?.trim());
+  if (addressField) {
     pending.push({
       field: "Empresa",
       message:
         "Completa el domicilio fiscal del emisor con dirección, código postal y localidad.",
       target: "empresa",
+      companyField: addressField,
     });
   }
+  return pending;
+}
+
+export function getMissingInvoiceDraftBasics(
+  draft: Pick<
+    InvoiceDraft,
+    "clientName" | "clientTaxId" | "clientAddress" | "operationDate" | "lines"
+  >,
+  business: Business,
+) {
+  const pending = getMissingInvoiceCompanyBasics(business);
   if (!draft.clientName) {
     pending.push({
       field: "Cliente",
