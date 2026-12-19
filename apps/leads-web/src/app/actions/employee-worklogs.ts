@@ -595,6 +595,8 @@ export async function updateEmployeeWorkLogAction(
   _prevState: EmployeeWorkLogActionState,
   formData: FormData,
 ): Promise<EmployeeWorkLogActionState> {
+  if (!z.uuid().safeParse(id).success) return { error: "La jornada no es válida.", success: false };
+
   const parsed = workLogTimeSchema.safeParse({
     start_time: getField(formData, "start_time"),
     end_time: getField(formData, "end_time"),
@@ -608,6 +610,21 @@ export async function updateEmployeeWorkLogAction(
       success: false,
     };
   }
+
+  const rate = getField(formData, "correct_rate") === "yes"
+    ? z.object({
+      model: z.enum(["hourly", "daily"], "Selecciona un modelo de tarifa."),
+      amount: z.string().trim()
+        .regex(/^\d{1,10}(?:[.,]\d{1,2})?$/, "Introduce un importe válido con hasta dos decimales.")
+        .transform((value) => Number(value.replace(",", "."))),
+      version: z.iso.datetime({ offset: true }),
+    }).safeParse({
+      model: getField(formData, "agreed_rate_model"),
+      amount: getField(formData, "agreed_rate_amount"),
+      version: getField(formData, "worklog_version"),
+    })
+    : null;
+  if (rate && !rate.success) return { error: rate.error.issues[0].message, success: false };
 
   const { error: durationError, workedMinutes } =
     calculateWorkedMinutes(
@@ -643,7 +660,7 @@ export async function updateEmployeeWorkLogAction(
 
   const admin = createAdminClient();
 
-  const { data: workLog, error } = await admin
+  let query = admin
     .from("employee_worklogs")
     .update({
       start_time: parsed.data.start_time,
@@ -652,11 +669,15 @@ export async function updateEmployeeWorkLogAction(
       worked_minutes: workedMinutes,
       notes: parsed.data.notes || null,
       updated_at: new Date().toISOString(),
+      ...(rate?.success && {
+        pricing_model_snapshot: rate.data.model,
+        pricing_value_snapshot: rate.data.amount,
+      }),
     })
     .eq("id", id)
-    .eq("tenant_id", tenantId)
-    .select("employee_id, project_id")
-    .maybeSingle();
+    .eq("tenant_id", tenantId);
+  if (rate?.success) query = query.eq("updated_at", rate.data.version);
+  const { data: workLog, error } = await query.select("employee_id, project_id").maybeSingle();
 
   if (error) {
     return {
@@ -665,7 +686,12 @@ export async function updateEmployeeWorkLogAction(
     };
   }
 
-  if (!workLog) return { error: "No se encontró la jornada", success: false };
+  if (!workLog) return {
+    error: rate?.success
+      ? "La jornada cambió o ya no está disponible. Vuelve a abrirla antes de corregir la tarifa."
+      : "No se encontró la jornada",
+    success: false,
+  };
 
   revalidateWorkLogPaths(workLog.employee_id, workLog.project_id);
   return {

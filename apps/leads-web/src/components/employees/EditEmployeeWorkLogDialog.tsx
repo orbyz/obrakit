@@ -10,16 +10,18 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import type { EmployeeWorkLog } from "@/types";
+import type { EmployeePricingModel, EmployeeWorkLog } from "@/types";
 
 import { EmployeeWorkLogForm } from "./EmployeeWorkLogForm";
 
 interface EditEmployeeWorkLogDialogProps {
   workLog: EmployeeWorkLog;
+  currentRate: { model: EmployeePricingModel; value: number } | null;
 }
 
 export function EditEmployeeWorkLogDialog({
   workLog,
+  currentRate,
 }: EditEmployeeWorkLogDialogProps) {
   const [open, setOpen] = useState(false);
 
@@ -39,6 +41,7 @@ export function EditEmployeeWorkLogDialog({
         <EmployeeWorkLogForm
           mode="edit"
           workLog={workLog}
+          currentRate={currentRate}
           onSuccess={() => setOpen(false)}
         />
       </DialogContent>

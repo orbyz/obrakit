@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/table";
 import { addCalendarDays, getCalendarWeekEnd } from "@/lib/formatters/calendar-week";
 import { formatDate } from "@/lib/formatters/date";
-import type { EmployeeWorkLogProject, EmployeeWorkLogWithProject } from "@/types";
+import type { EmployeePricingModel, EmployeeWorkLogProject, EmployeeWorkLogWithProject } from "@/types";
 
 import { DeleteEmployeeWorkLogDialog } from "./DeleteEmployeeWorkLogDialog";
 import { EditEmployeeWorkLogDialog } from "./EditEmployeeWorkLogDialog";
@@ -29,6 +29,7 @@ interface EmployeeWorkLogsTableProps {
   weekStart: string;
   currentWeekStart: string;
   projectId?: string;
+  currentRate: { model: EmployeePricingModel; value: number } | null;
 }
 
 function formatMinutes(total: number) {
@@ -36,7 +37,10 @@ function formatMinutes(total: number) {
   return `${hours} h ${(total % 60).toString().padStart(2, "0")} min`;
 }
 
-function WorkLogRow({ workLog }: { workLog: EmployeeWorkLogWithProject }) {
+function WorkLogRow({ workLog, currentRate }: {
+  workLog: EmployeeWorkLogWithProject;
+  currentRate: EmployeeWorkLogsTableProps["currentRate"];
+}) {
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
   const date = formatDate(workLog.work_date, "UTC");
@@ -53,7 +57,7 @@ function WorkLogRow({ workLog }: { workLog: EmployeeWorkLogWithProject }) {
         <TableCell className="whitespace-nowrap">{formatMinutes(workLog.worked_minutes)}</TableCell>
         <TableCell>
           <div className="flex flex-wrap items-center gap-2">
-            <EditEmployeeWorkLogDialog workLog={workLog} />
+            <EditEmployeeWorkLogDialog workLog={workLog} currentRate={currentRate} />
             <DeleteEmployeeWorkLogDialog workLogId={workLog.id} />
             <Button
               type="button"
@@ -94,6 +98,7 @@ export function EmployeeWorkLogsTable({
   weekStart,
   currentWeekStart,
   projectId,
+  currentRate,
 }: EmployeeWorkLogsTableProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -182,7 +187,7 @@ export function EmployeeWorkLogsTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {workLogs.map((workLog) => <WorkLogRow key={workLog.id} workLog={workLog} />)}
+            {workLogs.map((workLog) => <WorkLogRow key={workLog.id} workLog={workLog} currentRate={currentRate} />)}
           </TableBody>
         </Table>
       )}

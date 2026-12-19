@@ -22,6 +22,7 @@ import { EmployeeSummary } from "@/components/employees/EmployeeSummary";
 import { Alert } from "@/components/ui/alert/Alert";
 import { Card } from "@/components/ui/card";
 
+import { getCurrentEmployeePricing } from "@/lib/employee-pricing";
 import { getBusinessCalendarDate, getCalendarWeekEnd, getCalendarWeekStart } from "@/lib/formatters/calendar-week";
 
 interface EmployeeDetailPageProps {
@@ -103,6 +104,7 @@ export default async function EmployeeDetailPage({
           {workLogData ? (
             <EmployeeWorkLogsTable
               {...workLogData}
+              currentRate={getCurrentEmployeePricing(employee)}
               weekStart={weekStart}
               currentWeekStart={currentWeekStart}
               projectId={projectId}

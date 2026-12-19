@@ -80,7 +80,9 @@ function WeeklyCostTable({ week }: { week: LabourCostWeek }) {
             </TableCell>
             <TableCell className="whitespace-nowrap">{formatHours(workLog.horas)}</TableCell>
             <TableCell>
-              {workLog.coste === null ? "No calculado" : formatCurrency(workLog.coste)}
+              {workLog.coste !== null ? formatCurrency(workLog.coste)
+                : workLog.pricing_model === "fixed" || workLog.pricing_model === "monthly"
+                  ? "Pendiente de imputar" : "No calculado"}
             </TableCell>
           </TableRow>
         ))}
