@@ -737,7 +737,7 @@ export async function deleteEmployeeWorkLogAction(
 
   if (error) {
     return {
-      error: "Error al eliminar la jornada",
+      error: error.code === "23503" ? "Esta jornada tiene pagos asociados y no se puede eliminar." : "Error al eliminar la jornada",
       success: false,
     };
   }

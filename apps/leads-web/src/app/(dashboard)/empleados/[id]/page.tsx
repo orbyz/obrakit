@@ -18,6 +18,7 @@ import {
   NewEmployeeAssignmentDialog,
 } from "@/components/employees";
 
+import { EmployeePaymentsSection } from "@/components/employees/EmployeePaymentsSection";
 import { EmployeeSummary } from "@/components/employees/EmployeeSummary";
 import { Alert } from "@/components/ui/alert/Alert";
 import { Card } from "@/components/ui/card";
@@ -27,14 +28,14 @@ import { getBusinessCalendarDate, getCalendarWeekEnd, getCalendarWeekStart } fro
 
 interface EmployeeDetailPageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ semana?: string | string[]; obra?: string | string[] }>;
+  searchParams: Promise<{ semana?: string | string[]; obra?: string | string[]; pagosDesde?: string | string[]; pagosHasta?: string | string[] }>;
 }
 
 export default async function EmployeeDetailPage({
   params,
   searchParams,
 }: EmployeeDetailPageProps) {
-  const [{ id }, { semana, obra }] = await Promise.all([params, searchParams]);
+  const [{ id }, { semana, obra, pagosDesde, pagosHasta }] = await Promise.all([params, searchParams]);
   const employee = await getEmployeeById(id);
 
   if (!employee) notFound();
@@ -47,6 +48,11 @@ export default async function EmployeeDetailPage({
   const weekStart = requestedWeek >= "0001-01-01" && validDate.safeParse(getCalendarWeekEnd(requestedWeek)).success
     ? requestedWeek
     : currentWeekStart;
+  const requestedFrom = validDate.safeParse(pagosDesde);
+  const requestedTo = validDate.safeParse(pagosHasta);
+  const validPaymentRange = requestedFrom.success && requestedTo.success && requestedFrom.data <= requestedTo.data;
+  const paymentFrom = validPaymentRange ? requestedFrom.data : weekStart;
+  const paymentTo = validPaymentRange ? requestedTo.data : getCalendarWeekEnd(weekStart);
   const requestedProject = z.string().uuid().safeParse(obra);
   const projectId = requestedProject.success ? requestedProject.data.toLowerCase() : undefined;
 
@@ -113,6 +119,8 @@ export default async function EmployeeDetailPage({
             <Alert variant="error">No se pudieron cargar las jornadas y sus filtros. Vuelve a cargar la página.</Alert>
           )}
         </Card>
+        <EmployeePaymentsSection employeeId={employee.id} from={paymentFrom} to={paymentTo}
+          today={businessDate} week={weekStart} projectId={projectId} />
       </div>
   );
 }
