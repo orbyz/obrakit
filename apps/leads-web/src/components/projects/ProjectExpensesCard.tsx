@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card/Card";
 import { toast } from "@/components/ui/toast/toast";
 import type { Gasto } from "@/types";
 
-import { NewProjectExpenseDialog } from "./NewProjectExpenseDialog";
+import { NewProjectExpenseSheet } from "./NewProjectExpenseSheet";
 
 interface ProjectExpensesCardProps {
   projectId: string;
@@ -31,7 +31,7 @@ export function ProjectExpensesCard({
 
   return (
     <Card className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold">
             Gastos de la obra
@@ -42,7 +42,7 @@ export function ProjectExpensesCard({
           </p>
         </div>
 
-        <NewProjectExpenseDialog
+        <NewProjectExpenseSheet
           projectId={projectId}
           onSuccess={refreshGastos}
         />

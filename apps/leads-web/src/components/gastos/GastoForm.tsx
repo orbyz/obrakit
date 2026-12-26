@@ -1,7 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { useFormStatus } from "react-dom";
+import { useRef, useState, type FormEvent } from "react";
 
 import {
   createGastoAction,
@@ -11,6 +10,7 @@ import {
 
 import type { Gasto } from "@/types";
 
+import { Alert } from "@/components/ui/alert/Alert";
 import { Button } from "@/components/ui/button/Button";
 import { Input } from "@/components/ui/forms/Input";
 import { Select } from "@/components/ui/forms/Select";
@@ -28,27 +28,9 @@ interface GastoFormProps {
   projects?: { id: string; name: string }[];
   projectIdFijo?: string;
   gasto?: Gasto;
-  onSuccess?: () => void;
-}
-
-function SubmitButton({ editing }: { editing: boolean }) {
-  const { pending } = useFormStatus();
-
-  return (
-    <Button
-      type="submit"
-      disabled={pending}
-      className="w-full"
-    >
-      {pending
-        ? editing
-          ? "Guardando..."
-          : "Registrando..."
-        : editing
-          ? "Guardar cambios"
-          : "Registrar gasto"}
-    </Button>
-  );
+  onSuccess?: () => void | Promise<void>;
+  onCancel?: () => void;
+  onPending?: (pending: boolean) => void;
 }
 
 export default function GastoForm({
@@ -56,6 +38,8 @@ export default function GastoForm({
   projectIdFijo,
   gasto,
   onSuccess,
+  onCancel,
+  onPending,
 }: GastoFormProps) {
   const editing = Boolean(gasto);
 
@@ -80,56 +64,48 @@ export default function GastoForm({
     ? updateGastoAction.bind(null, gasto.id)
     : createGastoAction;
 
-  const [state, formAction] = useActionState(
-    action,
-    initialState,
-  );
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const busy = useRef(false);
 
-  const formRef = useRef<HTMLFormElement>(null);
-  const lastNotifiedState = useRef<string | null>(null);
-
-  useEffect(() => {
-    const notificationKey = `${state.success}:${state.error ?? ""}`;
-
-    if (lastNotifiedState.current === notificationKey) {
-      return;
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy.current) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    busy.current = true;
+    setPending(true);
+    onPending?.(true);
+    setError("");
+    try {
+      const result = await action(initialState, data);
+      if (result.success) {
+        toast.success(editing ? "Gasto actualizado correctamente." : "Gasto registrado correctamente.");
+        form.reset();
+        await onSuccess?.();
+      } else {
+        const message = result.error ?? "No se pudo guardar el gasto.";
+        if (onCancel) setError(message);
+        else toast.error(message);
+      }
+    } catch {
+      const message = "No se pudo guardar el gasto. Vuelve a intentarlo.";
+      if (onCancel) setError(message);
+      else toast.error(message);
+    } finally {
+      busy.current = false;
+      setPending(false);
+      onPending?.(false);
     }
-
-    if (state.success) {
-      lastNotifiedState.current = notificationKey;
-
-      toast.success(
-        editing
-          ? "Gasto actualizado correctamente."
-          : "Gasto registrado correctamente.",
-      );
-
-      formRef.current?.reset();
-      onSuccess?.();
-
-      return;
-    }
-
-    if (state.error) {
-      lastNotifiedState.current = notificationKey;
-
-      toast.error(state.error);
-    }
-  }, [
-    editing,
-    onSuccess,
-    state.error,
-    state.success,
-  ]);
+  }
 
   const today = new Date().toISOString().split("T")[0];
 
   return (
-    <form
-      ref={formRef}
-      action={formAction}
-      className="space-y-6"
-    >
+    <form onSubmit={submit} className={onCancel ? "flex min-h-0 flex-1 flex-col" : "space-y-6"} aria-busy={pending}>
+      <fieldset disabled={pending}
+        className={onCancel ? "min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6" : "space-y-6"}>
+        {error && <Alert variant="error">{error}</Alert>}
 
       {/* Información principal */}
       <div className="space-y-5">
@@ -418,7 +394,13 @@ export default function GastoForm({
         )}
       </div>
 
-      <SubmitButton editing={editing} />
+      </fieldset>
+      <footer className={onCancel ? "flex shrink-0 flex-wrap justify-end gap-3 border-t border-border p-4 sm:px-6" : undefined}>
+        {onCancel && <Button variant="outline" disabled={pending} onClick={onCancel}>Cancelar</Button>}
+        <Button type="submit" disabled={pending} className={onCancel ? undefined : "w-full"}>
+          {pending ? "Guardando…" : editing ? "Guardar cambios" : "Registrar gasto"}
+        </Button>
+      </footer>
     </form>
   );
 }

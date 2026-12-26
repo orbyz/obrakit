@@ -43,8 +43,12 @@ function EditMaterialForm({ materialId, ...form }: FormProps & { materialId: str
   return <MaterialForm material={material} {...form} />;
 }
 
-export function MaterialEditorSheet({ selection }: { selection?: Selection }) {
-  const [open, setOpen] = useState(false);
+export function MaterialEditorSheet({ selection, onExternalClose, onSuccess }: {
+  selection?: Selection;
+  onExternalClose?: () => void;
+  onSuccess?: () => void;
+}) {
+  const [open, setOpen] = useState(Boolean(onExternalClose));
   const [confirm, setConfirm] = useState(false);
   const guard = useRef({ dirty: false, pending: false });
   const trigger = useRef<HTMLButtonElement>(null);
@@ -79,7 +83,7 @@ export function MaterialEditorSheet({ selection }: { selection?: Selection }) {
   }
 
   const form: FormProps = {
-    onSuccess: close,
+    onSuccess: () => { close(); onSuccess?.(); },
     sheet: {
       onCancel: requestClose,
       onGuardChange: (patch) => { guard.current = { ...guard.current, ...patch }; },
@@ -95,7 +99,7 @@ export function MaterialEditorSheet({ selection }: { selection?: Selection }) {
         requestClose();
       }
     }}>
-      <SheetTrigger asChild>
+      {!onExternalClose && <SheetTrigger asChild>
         {selection ? (
           <Button ref={trigger} variant="outline" size="sm" className="size-9 p-0"
             aria-label={`Editar material ${selection.nombre}`} title="Editar material">
@@ -104,10 +108,15 @@ export function MaterialEditorSheet({ selection }: { selection?: Selection }) {
         ) : (
           <Button ref={trigger}><Plus size={18} aria-hidden="true" /> Nuevo material</Button>
         )}
-      </SheetTrigger>
+      </SheetTrigger>}
       <SheetContent
         onOpenAutoFocus={(event) => { event.preventDefault(); closeButton.current?.focus(); }}
         onCloseAutoFocus={(event) => {
+          if (onExternalClose) {
+            event.preventDefault();
+            onExternalClose();
+            return;
+          }
           if (trigger.current?.isConnected) return;
           const heading = document.getElementById("material-catalog-heading");
           if (heading) {

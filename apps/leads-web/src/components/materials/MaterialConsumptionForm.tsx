@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import {
   createMaterialConsumptionAction,
@@ -8,6 +8,7 @@ import {
   updateMaterialConsumptionAction,
 } from "@/app/actions/material-consumptions";
 
+import { Alert } from "@/components/ui/alert/Alert";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/forms/Input";
@@ -27,6 +28,8 @@ interface MaterialConsumptionFormProps {
   mode: "create" | "edit";
   onSuccess: () => void;
   consumption?: MaterialConsumption;
+  onCancel?: () => void;
+  onPending?: (pending: boolean) => void;
 }
 
 const initialState: MaterialConsumptionActionState = {
@@ -40,6 +43,8 @@ export function MaterialConsumptionForm({
   mode,
   onSuccess,
   consumption,
+  onCancel,
+  onPending,
 }: MaterialConsumptionFormProps) {
 
   const action =
@@ -47,67 +52,60 @@ export function MaterialConsumptionForm({
       ? updateMaterialConsumptionAction.bind(null, consumption.id)
       : createMaterialConsumptionAction;
 
-  const [state, formAction, pending] = useActionState(
-    action,
-    initialState,
-  );
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const busy = useRef(false);
+  const activeMaterials = materials.filter((material) => material.activo);
 
-  const activeMaterials = materials.filter(
-    (material) => material.activo,
-  );
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy.current) return;
+    const data = new FormData(event.currentTarget);
+    busy.current = true;
+    setPending(true);
+    onPending?.(true);
+    setError("");
 
-  const lastNotifiedState = useRef<string | null>(null);
-
-  useEffect(() => {
-    const notificationKey = `${state.success}:${state.error ?? ""}`;
-
-    if (lastNotifiedState.current === notificationKey) {
-      return;
+    try {
+      const result = await action(initialState, data);
+      if (result.success) {
+        toast.success(mode === "edit" ? "Consumo actualizado correctamente." : "Material agregado correctamente.");
+        onSuccess();
+      } else {
+        const message = result.error ?? "No se pudo guardar el consumo.";
+        if (onCancel) setError(message);
+        else toast.error(message);
+      }
+    } catch {
+      const message = "No se pudo guardar el consumo. Vuelve a intentarlo.";
+      if (onCancel) setError(message);
+      else toast.error(message);
+    } finally {
+      busy.current = false;
+      setPending(false);
+      onPending?.(false);
     }
-
-    if (state.success) {
-      lastNotifiedState.current = notificationKey;
-
-      toast.success(
-        mode === "edit"
-          ? "Consumo actualizado correctamente."
-          : "Material agregado correctamente.",
-      );
-
-      onSuccess();
-      return;
-    }
-
-    if (state.error) {
-      lastNotifiedState.current = notificationKey;
-      toast.error(state.error);
-    }
-  }, [
-    mode,
-    onSuccess,
-    state.error,
-    state.success,
-  ]);
+  }
 
   if (
     mode === "create" &&
     activeMaterials.length === 0
   ) {
     return (
-      <p className="text-sm text-muted">
-        Debes tener al menos un material activo para registrar un consumo.
-      </p>
+      <div className={onCancel ? "space-y-4 p-4 sm:px-6" : "space-y-4"}>
+        <p className="text-sm text-muted">Debes tener al menos un material activo para registrar un consumo.</p>
+        {onCancel && <Button variant="outline" onClick={onCancel}>Cerrar</Button>}
+      </div>
     );
   }
   return (
-    <form action={formAction} className="space-y-4">
+    <form onSubmit={submit} className={onCancel ? "flex min-h-0 flex-1 flex-col" : "space-y-4"} aria-busy={pending}>
+      <fieldset disabled={pending}
+        className={onCancel ? "min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6" : "space-y-4"}>
+        {error && <Alert variant="error">{error}</Alert>}
       {mode === "create" && (
         <>
-      <input
-        type="hidden"
-        name="project_id"
-        value={projectId}
-      />
+          <input type="hidden" name="project_id" value={projectId} />
 
           <div>
             <label
@@ -195,18 +193,17 @@ export function MaterialConsumptionForm({
         />
       </div>
 
-      <DialogFooter>
-        <Button
-          type="submit"
-          disabled={pending}
-        >
-          {pending
-            ? "Guardando..."
-            : mode === "edit"
-              ? "Guardar cambios"
-              : "Registrar consumo"}
-        </Button>
-      </DialogFooter>
+      </fieldset>
+      {onCancel ? (
+        <footer className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-border p-4 sm:px-6">
+          <Button variant="outline" disabled={pending} onClick={onCancel}>Cancelar</Button>
+          <Button type="submit" disabled={pending}>{pending ? "Guardando…" : "Registrar consumo"}</Button>
+        </footer>
+      ) : (
+        <DialogFooter>
+          <Button type="submit" disabled={pending}>{pending ? "Guardando…" : "Guardar cambios"}</Button>
+        </DialogFooter>
+      )}
     </form>
   );
 }

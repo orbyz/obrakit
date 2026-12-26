@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state/EmptyState";
-import { NewMaterialDialog } from "@/components/materials/NewMaterialDialog";
+import { MaterialEditorSheet } from "@/components/materials/MaterialEditorSheet";
 import { MaterialConsumptionSummary } from "../materials/MaterialConsumptionSummary";
 
 import type {
@@ -14,7 +14,7 @@ import type {
 } from "@/types";
 
 import { MaterialConsumptionTable } from "../materials/MaterialConsumptionTable";
-import { NewMaterialConsumptionDialog } from "../materials/NewMaterialConsumptionDialog";
+import { NewMaterialConsumptionSheet } from "../materials/NewMaterialConsumptionSheet";
 
 interface MaterialConsumptionsCardProps {
   projectId: string;
@@ -30,12 +30,16 @@ export function MaterialConsumptionsCard({
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
   const [consumptionOpen, setConsumptionOpen] = useState(false);
-  const [continueToConsumption, setContinueToConsumption] = useState(false);
+  const createdMaterial = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const activeMaterials = materials.filter((material) => material.activo);
 
-  const consumptionDialogOpen =
-    consumptionOpen || (continueToConsumption && activeMaterials.length > 0);
-  const handlePrimaryAction = () => {
+  function restoreFocus() {
+    const target = trigger.current?.isConnected ? trigger.current : document.getElementById("materiales");
+    target?.focus({ preventScroll: true });
+  }
+  const handlePrimaryAction = (event: MouseEvent<HTMLButtonElement>) => {
+    trigger.current = event.currentTarget;
     if (activeMaterials.length > 0) {
       setConsumptionOpen(true);
     } else {
@@ -45,7 +49,7 @@ export function MaterialConsumptionsCard({
 
   return (
       <Card className="space-y-6 p-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">
               Materiales consumidos
@@ -91,25 +95,27 @@ export function MaterialConsumptionsCard({
         <MaterialConsumptionTable consumptions={consumptions} />
       )}
 
-      <NewMaterialDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        hideTrigger
-        onSuccess={() => {
-          setContinueToConsumption(true);
-          router.refresh();
-        }}
-      />
+      {createOpen && (
+        <MaterialEditorSheet
+          onSuccess={() => { createdMaterial.current = true; }}
+          onExternalClose={() => {
+            setCreateOpen(false);
+            restoreFocus();
+            if (createdMaterial.current) {
+              createdMaterial.current = false;
+              setConsumptionOpen(true);
+              router.refresh();
+            }
+          }}
+        />
+      )}
 
-      <NewMaterialConsumptionDialog
+      <NewMaterialConsumptionSheet
         projectId={projectId}
-        materials={materials}
-        open={consumptionDialogOpen}
-        onOpenChange={(open) => {
-          setConsumptionOpen(open);
-          if (!open) setContinueToConsumption(false);
-        }}
-        hideTrigger
+        materials={activeMaterials}
+        open={consumptionOpen && activeMaterials.length > 0}
+        onOpenChange={setConsumptionOpen}
+        onCloseAutoFocus={restoreFocus}
       />
     </Card>
   );
