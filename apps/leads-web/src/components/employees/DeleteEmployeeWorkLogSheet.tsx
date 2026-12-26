@@ -4,26 +4,16 @@ import { useState, useTransition } from "react";
 
 import { deleteEmployeeWorkLogAction } from "@/app/actions/employee-worklogs";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/dialog/Sheet";
 import { toast } from "@/components/ui/toast/toast";
 
-interface DeleteEmployeeWorkLogDialogProps {
+interface DeleteEmployeeWorkLogSheetProps {
   workLogId: string;
 }
 
-export function DeleteEmployeeWorkLogDialog({
+export function DeleteEmployeeWorkLogSheet({
   workLogId,
-}: DeleteEmployeeWorkLogDialogProps) {
+}: DeleteEmployeeWorkLogSheetProps) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
@@ -42,27 +32,23 @@ export function DeleteEmployeeWorkLogDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+    <Sheet open={open} onOpenChange={(next) => { if (!pending) setOpen(next); }}>
+      <SheetTrigger asChild>
         <Button variant="danger" size="sm">
           Eliminar jornada
         </Button>
-      </DialogTrigger>
+      </SheetTrigger>
 
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Eliminar jornada</DialogTitle>
-          <DialogDescription>
+      <SheetContent>
+        <header className="shrink-0 p-4 sm:p-6">
+          <SheetTitle>Eliminar jornada</SheetTitle>
+          <SheetDescription className="mt-1">
             ¿Deseas eliminar esta jornada? Esta acción no se puede deshacer.
-          </DialogDescription>
-        </DialogHeader>
+          </SheetDescription>
+        </header>
 
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline" type="button" disabled={pending}>
-              Cancelar
-            </Button>
-          </DialogClose>
+        <footer className="mt-auto flex shrink-0 flex-wrap justify-end gap-3 border-t border-border p-4 sm:px-6">
+          <Button variant="outline" disabled={pending} onClick={() => setOpen(false)}>Cancelar</Button>
 
           <Button
             variant="danger"
@@ -72,8 +58,8 @@ export function DeleteEmployeeWorkLogDialog({
           >
             {pending ? "Eliminando..." : "Eliminar"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </footer>
+      </SheetContent>
+    </Sheet>
   );
 }

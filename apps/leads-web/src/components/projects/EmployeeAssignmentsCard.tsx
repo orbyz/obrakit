@@ -4,7 +4,7 @@ import { getProjectAssignments } from "@/app/actions/employees";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state/EmptyState";
 
-import { NewProjectAssignmentDialog } from "./NewProjectAssignmentDialog";
+import { EmployeeAssignmentSheet } from "@/components/employees/EmployeeAssignmentSheet";
 import { EmployeeAssignmentEmptyAction } from "./EmployeeAssignmentEmptyAction";
 
 interface EmployeeAssignmentsCardProps {
@@ -30,13 +30,13 @@ export async function EmployeeAssignmentsCard({
 
   return (
       <Card className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">
             Empleados asignados
           </h2>
 
           {canAssignEmployees && assignments.length > 0 && (
-            <NewProjectAssignmentDialog
+            <EmployeeAssignmentSheet
               projectId={projectId}
               employees={employees}
             />

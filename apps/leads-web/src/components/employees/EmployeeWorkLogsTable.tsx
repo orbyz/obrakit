@@ -20,8 +20,8 @@ import { addCalendarDays, getCalendarWeekEnd } from "@/lib/formatters/calendar-w
 import { formatDate } from "@/lib/formatters/date";
 import type { EmployeePricingModel, EmployeeWorkLogProject, EmployeeWorkLogWithProject } from "@/types";
 
-import { DeleteEmployeeWorkLogDialog } from "./DeleteEmployeeWorkLogDialog";
-import { EditEmployeeWorkLogDialog } from "./EditEmployeeWorkLogDialog";
+import { DeleteEmployeeWorkLogSheet } from "./DeleteEmployeeWorkLogSheet";
+import { EditEmployeeWorkLogSheet } from "./EditEmployeeWorkLogSheet";
 
 interface EmployeeWorkLogsTableProps {
   workLogs: EmployeeWorkLogWithProject[];
@@ -57,8 +57,8 @@ function WorkLogRow({ workLog, currentRate }: {
         <TableCell className="whitespace-nowrap">{formatMinutes(workLog.worked_minutes)}</TableCell>
         <TableCell>
           <div className="flex flex-wrap items-center gap-2">
-            <EditEmployeeWorkLogDialog workLog={workLog} currentRate={currentRate} />
-            <DeleteEmployeeWorkLogDialog workLogId={workLog.id} />
+            <EditEmployeeWorkLogSheet workLog={workLog} currentRate={currentRate} />
+            <DeleteEmployeeWorkLogSheet workLogId={workLog.id} />
             <Button
               type="button"
               variant="outline"

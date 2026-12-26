@@ -13,9 +13,9 @@ import { getEmployeeWorkLogs } from "@/app/actions/employee-worklogs";
 import {
   EmployeeAssignmentsTable,
   EmployeeLabourCost,
-  EmployeeWorkLogDialog,
+  EmployeeWorkWeekSheet,
   EmployeeWorkLogsTable,
-  NewEmployeeAssignmentDialog,
+  EmployeeAssignmentSheet,
 } from "@/components/employees";
 
 import { EmployeePaymentsSection } from "@/components/employees/EmployeePaymentsSection";
@@ -80,7 +80,7 @@ export default async function EmployeeDetailPage({
           <div className="mb-6 flex items-center justify-between gap-4">
             <h2 className="text-xl font-semibold">Asignaciones</h2>
             {projects.length > 0 ? (
-              <NewEmployeeAssignmentDialog employeeId={employee.id} projects={projects} />
+              <EmployeeAssignmentSheet employeeId={employee.id} projects={projects} />
             ) : (
               <p className="text-sm text-muted">No hay obras abiertas para asignar.</p>
             )}
@@ -104,7 +104,7 @@ export default async function EmployeeDetailPage({
         <Card>
           <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
             <h2 className="text-xl font-semibold">Jornadas de trabajo</h2>
-            <EmployeeWorkLogDialog assignments={assignments} weekStart={weekStart} />
+            <EmployeeWorkWeekSheet assignments={assignments} initialWeekStart={weekStart} />
           </div>
 
           {workLogData ? (

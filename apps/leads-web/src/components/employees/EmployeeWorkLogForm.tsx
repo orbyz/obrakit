@@ -1,177 +1,124 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
-import {
-  createEmployeeWorkLogAction,
-  type EmployeeWorkLogActionState,
-  updateEmployeeWorkLogAction,
-} from "@/app/actions/employee-worklogs";
+import { updateEmployeeWorkLogAction } from "@/app/actions/employee-worklogs";
 import { Alert } from "@/components/ui/alert/Alert";
 import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/forms/Input";
 import { Select } from "@/components/ui/forms/Select";
 import { Textarea } from "@/components/ui/forms/Textarea";
 import { toast } from "@/components/ui/toast/toast";
 import { formatCurrency } from "@/lib/formatters/currency";
-import type { EmployeeAssignment, EmployeePricingModel, EmployeeWorkLog } from "@/types";
+import type { EmployeePricingModel, EmployeeWorkLog } from "@/types";
 
 
 
 interface EmployeeWorkLogFormProps {
-  assignments?: EmployeeAssignment[];
-  mode: "create" | "edit";
+  workLog: EmployeeWorkLog;
+  currentRate: { model: EmployeePricingModel; value: number } | null;
   onSuccess: () => void;
-  workLog?: EmployeeWorkLog;
-  currentRate?: { model: EmployeePricingModel; value: number } | null;
+  onCancel: () => void;
+  onPending: (pending: boolean) => void;
 }
-
-const initialState: EmployeeWorkLogActionState = {
-  error: null,
-  success: false,
-};
 
 function formatTime(time: string) {
   return time.slice(0, 5);
 }
 
-export function EmployeeWorkLogForm({
-  assignments = [],
-  mode,
-  onSuccess,
-  workLog,
-  currentRate,
-}: EmployeeWorkLogFormProps) {
-  const action =
-    mode === "edit" && workLog
-      ? updateEmployeeWorkLogAction.bind(null, workLog.id)
-      : createEmployeeWorkLogAction;
-  const [state, formAction, pending] = useActionState(action, initialState);
+export function EmployeeWorkLogForm({ workLog, currentRate, onSuccess, onCancel, onPending }: EmployeeWorkLogFormProps) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const busy = useRef(false);
   const models = { hourly: "Por hora", daily: "Por jornada", monthly: "Mensual", fixed: "Fija" };
   const supportedRate = currentRate?.model === "daily" || currentRate?.model === "hourly" ? currentRate : null;
   const [correctRate, setCorrectRate] = useState(false);
   const [model, setModel] = useState<"daily" | "hourly">(supportedRate?.model === "daily" ? "daily" : "hourly");
   const [amount, setAmount] = useState(supportedRate ? String(supportedRate.value).replace(".", ",") : "");
-  const savedRate = workLog?.pricing_value_snapshot;
-  const savedModel = workLog?.pricing_model_snapshot;
-  const activeAssignments = assignments.filter(
-    (assignment) => assignment.status === "active",
-  );
+  const savedRate = workLog.pricing_value_snapshot;
+  const savedModel = workLog.pricing_model_snapshot;
 
-  const lastNotifiedState = useRef<string | null>(null);
-  useEffect(() => {
-    const notificationKey = `${state.success}:${state.error ?? ""}`;
-
-    if (lastNotifiedState.current === notificationKey) {
-      return;
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy.current) return;
+    const data = new FormData(event.currentTarget);
+    busy.current = true;
+    setPending(true);
+    onPending(true);
+    setError("");
+    try {
+      const result = await updateEmployeeWorkLogAction(workLog.id, { error: null, success: false }, data);
+      if (result.success) {
+        toast.success("Jornada actualizada correctamente.");
+        onSuccess();
+      } else {
+        setError(result.error ?? "No se pudo actualizar la jornada.");
+      }
+    } catch {
+      setError("No se pudo actualizar la jornada. Vuelve a intentarlo.");
+    } finally {
+      busy.current = false;
+      setPending(false);
+      onPending(false);
     }
-
-    if (state.success) {
-      lastNotifiedState.current = notificationKey;
-
-      toast.success(
-        mode === "edit"
-          ? "Jornada actualizada correctamente."
-          : "Jornada registrada correctamente.",
-      );
-
-      onSuccess();
-      return;
-    }
-
-    if (state.error) {
-      lastNotifiedState.current = notificationKey;
-      toast.error(state.error);
-    }
-  }, [mode, onSuccess, state.error, state.success]);
+  }
 
   return (
-    <form action={formAction} className="space-y-4">
-      {state.error && <Alert variant="error">{state.error}</Alert>}
-      {mode === "create" && (
-        <>
+    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col" aria-busy={pending}>
+      <fieldset disabled={pending} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6">
+        {error && <Alert variant="error">{error}</Alert>}
+        <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label
-              className="mb-1 block text-sm font-medium"
-              htmlFor="assignment_id"
-            >
-              Asignación
+            <label className="mb-1 block text-sm font-medium" htmlFor="start_time">
+              Inicio
             </label>
-            <Select id="assignment_id" name="assignment_id" required defaultValue="">
-              <option value="" disabled>
-                Selecciona una asignación
-              </option>
-              {activeAssignments.map((assignment) => (
-                <option key={assignment.id} value={assignment.id}>
-                  {assignment.project?.name ?? "Obra sin nombre"} · {assignment.role}
-                </option>
-              ))}
-            </Select>
+            <Input
+              id="start_time"
+              name="start_time"
+              type="time"
+              defaultValue={formatTime(workLog.start_time)}
+              required
+            />
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="work_date">
-              Fecha
+            <label className="mb-1 block text-sm font-medium" htmlFor="end_time">
+              Fin
             </label>
-            <Input id="work_date" name="work_date" type="date" required />
+            <Input
+              id="end_time"
+              name="end_time"
+              type="time"
+              defaultValue={formatTime(workLog.end_time)}
+              required
+            />
           </div>
-        </>
-      )}
+        </div>
 
-      <div className="grid grid-cols-2 gap-4">
         <div>
-          <label className="mb-1 block text-sm font-medium" htmlFor="start_time">
-            Inicio
+          <label
+            className="mb-1 block text-sm font-medium"
+            htmlFor="break_minutes"
+          >
+            Descanso (minutos)
           </label>
           <Input
-            id="start_time"
-            name="start_time"
-            type="time"
-            defaultValue={workLog ? formatTime(workLog.start_time) : ""}
+            id="break_minutes"
+            name="break_minutes"
+            type="number"
+            min="0"
+            defaultValue={workLog.break_minutes}
             required
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium" htmlFor="end_time">
-            Fin
+          <label className="mb-1 block text-sm font-medium" htmlFor="notes">
+            Observaciones
           </label>
-          <Input
-            id="end_time"
-            name="end_time"
-            type="time"
-            defaultValue={workLog ? formatTime(workLog.end_time) : ""}
-            required
-          />
+          <Textarea id="notes" name="notes" defaultValue={workLog.notes ?? ""} />
         </div>
-      </div>
 
-      <div>
-        <label
-          className="mb-1 block text-sm font-medium"
-          htmlFor="break_minutes"
-        >
-          Descanso (minutos)
-        </label>
-        <Input
-          id="break_minutes"
-          name="break_minutes"
-          type="number"
-          min="0"
-          defaultValue={workLog?.break_minutes ?? 0}
-          required
-        />
-      </div>
-
-      <div>
-        <label className="mb-1 block text-sm font-medium" htmlFor="notes">
-          Observaciones
-        </label>
-        <Textarea id="notes" name="notes" defaultValue={workLog?.notes ?? ""} />
-      </div>
-
-      {mode === "edit" && workLog && (
         <fieldset className="space-y-3 rounded-xl border border-border bg-background p-4">
           <legend className="px-1 text-sm font-semibold">Tarifa de esta jornada</legend>
           <p className="text-sm text-muted">
@@ -209,17 +156,12 @@ export function EmployeeWorkLogForm({
             </>
           )}
         </fieldset>
-      )}
 
-      <DialogFooter>
-        <Button type="submit" disabled={pending}>
-          {pending
-            ? "Guardando..."
-            : mode === "edit"
-              ? "Guardar cambios"
-              : "Registrar jornada"}
-        </Button>
-      </DialogFooter>
+      </fieldset>
+      <footer className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-border p-4 sm:px-6">
+        <Button variant="outline" disabled={pending} onClick={onCancel}>Cancelar</Button>
+        <Button type="submit" disabled={pending}>{pending ? "Guardando…" : "Guardar cambios"}</Button>
+      </footer>
     </form>
   );
 }

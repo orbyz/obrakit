@@ -14,8 +14,8 @@ import type { EmployeeAssignment } from "@/types";
 
 import { DeactivateEmployeeDialog } from "./DeactivateEmployeeDialog";
 import { EditEmployeeDialog } from "./EditEmployeeDialog";
-import { EmployeeWorkLogDialog } from "./EmployeeWorkLogDialog";
-import { NewEmployeeAssignmentDialog } from "./NewEmployeeAssignmentDialog";
+import { EmployeeWorkWeekSheet } from "./EmployeeWorkWeekSheet";
+import { EmployeeAssignmentSheet } from "./EmployeeAssignmentSheet";
 
 type ActiveDialog = { kind: "edit" | "deactivate" } |
   { kind: "assign"; projects: { id: string; name: string }[] } |
@@ -173,8 +173,8 @@ export function EmployeeQuickActions({ employee }: { employee: DirectoryEmployee
       </div>
       {dialog?.kind === "edit" && <EditEmployeeDialog employee={employee} onExternalClose={closeDialog} />}
       {dialog?.kind === "deactivate" && <DeactivateEmployeeDialog employee={employee} onExternalClose={closeDialog} />}
-      {dialog?.kind === "assign" && <NewEmployeeAssignmentDialog employeeId={employee.id} projects={dialog.projects} onExternalClose={closeDialog} />}
-      {dialog?.kind === "worklog" && <EmployeeWorkLogDialog assignments={dialog.assignments} weekStart={dialog.weekStart} onExternalClose={closeDialog} />}
+      {dialog?.kind === "assign" && <EmployeeAssignmentSheet employeeId={employee.id} projects={dialog.projects} onExternalClose={closeDialog} />}
+      {dialog?.kind === "worklog" && <EmployeeWorkWeekSheet assignments={dialog.assignments} initialWeekStart={dialog.weekStart} onExternalClose={closeDialog} />}
     </>
   );
 }

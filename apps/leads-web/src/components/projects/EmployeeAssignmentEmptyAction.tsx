@@ -1,69 +1,59 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { NewEmployeeDialog } from "@/components/employees/NewEmployeeDialog";
+import { EmployeeEditorSheet } from "@/components/employees/EmployeeEditorSheet";
 import { Button } from "@/components/ui/button";
 
-import { NewProjectAssignmentDialog } from "./NewProjectAssignmentDialog";
+import { EmployeeAssignmentSheet } from "@/components/employees/EmployeeAssignmentSheet";
 
 interface EmployeeAssignmentEmptyActionProps {
   projectId: string;
-  employees: {
-    id: string;
-    nombre: string;
-    apellidos: string | null;
-  }[];
+  employees: { id: string; nombre: string; apellidos: string | null }[];
 }
 
-export function EmployeeAssignmentEmptyAction({
-  projectId,
-  employees,
-}: EmployeeAssignmentEmptyActionProps) {
+export function EmployeeAssignmentEmptyAction({ projectId, employees }: EmployeeAssignmentEmptyActionProps) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
   const [assignmentOpen, setAssignmentOpen] = useState(false);
-  const [continueToAssignment, setContinueToAssignment] = useState(false);
-
+  const createdEmployee = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const hasEmployees = employees.length > 0;
-  const assignmentDialogOpen =
-    assignmentOpen || (continueToAssignment && hasEmployees);
-  const handleAssignmentOpenChange = useCallback((open: boolean) => {
-    setAssignmentOpen(open);
-    if (!open) setContinueToAssignment(false);
-  }, []);
+
+  function restoreFocus() {
+    const target = trigger.current ?? document.getElementById("equipo");
+    target?.focus({ preventScroll: true });
+  }
 
   return (
     <>
-      <Button
-        onClick={() => {
-          if (hasEmployees) {
-            setAssignmentOpen(true);
-          } else {
-            setCreateOpen(true);
-          }
-        }}
-      >
+      <Button ref={trigger} onClick={() => hasEmployees ? setAssignmentOpen(true) : setCreateOpen(true)}>
         {hasEmployees ? "Asignar empleado" : "Crear empleado"}
       </Button>
 
-      <NewEmployeeDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        hideTrigger
-        onSuccess={() => {
-          setContinueToAssignment(true);
-          router.refresh();
-        }}
-      />
+      {createOpen && (
+        <EmployeeEditorSheet
+          mode="create"
+          onSuccess={() => { createdEmployee.current = true; }}
+          onExternalClose={() => {
+            setCreateOpen(false);
+            restoreFocus();
+            if (createdEmployee.current) {
+              createdEmployee.current = false;
+              setAssignmentOpen(true);
+              router.refresh();
+            }
+          }}
+        />
+      )}
 
-      <NewProjectAssignmentDialog
+      <EmployeeAssignmentSheet
         projectId={projectId}
         employees={employees}
-        open={assignmentDialogOpen}
-        onOpenChange={handleAssignmentOpenChange}
-        hideTrigger
+        open={assignmentOpen && hasEmployees}
+        onOpenChange={setAssignmentOpen}
+        onCloseAutoFocus={restoreFocus}
       />
     </>
   );
