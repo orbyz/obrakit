@@ -1,150 +1,133 @@
-"use server";
+import { getBusinessCalendarDate, getCalendarWeekStart } from "@/lib/formatters/calendar-week";
+import { invoiceDashboardFilters, invoiceDashboardHref } from "@/lib/invoice-dashboard-filters";
+import { getInvoiceDraftAccess, listInvoiceDrafts } from "@/lib/invoice-draft-records";
+import { calculateWorkLogLabourCost } from "@/lib/labour-cost";
+import { getActiveProjectMetrics, type ProjectDirectoryEntry } from "@/lib/project-directory";
+import type { LabourCostInput } from "@/lib/profitability-mappers";
+import { collectById, idPageSize } from "@/lib/supabase/read-by-id";
+import { createClient } from "@/lib/supabase/server";
+import { getCurrentTenant } from "@/lib/tenant/context";
 
-import { getCRMOpportunities } from "./leads";
-import { getProjects } from "./projects";
-import { getProjectDashboard } from "./project-dashboard";
-import { getEmployees } from "./employees";
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+type DatedWorkLog = { id: string; employee_id: string; work_date: string };
+type WorkLogBalance = DatedWorkLog & { cost_cents: number; paid_cents: number };
 
-import type { ProjectStatus } from "@/types/projects";
-
-export interface DashboardData {
-  leads: {
-    total: number;
-    new: number;
-    inProgress: number;
-    closed: number;
-  };
-
-  projects: {
-    total: number;
-    active: number;
-    draft: number;
-    planned: number;
-    inProgress: number;
-    paused: number;
-    completed: number;
-    cancelled: number;
-  };
-
-  team: {
-     active: number;
-   };
-
-  financial: {
-    revenue: number;
-    costs: number;
-    profit: number;
-    margin: number;
-    hasUncalculatedLaborCost: boolean;
-  };
-
-  activeProjects: Array<{
-    id: string;
-    name: string;
-    clientName: string | null;
-    status: ProjectStatus;
-    budget: number | null;
-  }>;
+export function hasProjectBudget(budget: number | null): budget is number {
+  return typeof budget === "number" && Number.isFinite(budget) && budget >= 0;
 }
 
-export async function getDashboardData(): Promise<DashboardData> {
-  const [opportunities, projects, employees] = await Promise.all([
-    getCRMOpportunities(),
-    getProjects(),
-    getEmployees(),
-  ]);
+function isOverdue(
+  project: ProjectDirectoryEntry,
+  today: string,
+): project is ProjectDirectoryEntry & { planned_end_date: string } {
+  return project.status === "in_progress" && project.planned_end_date !== null &&
+    project.planned_end_date < today;
+}
 
-  const leads = {
-    total: opportunities.length,
-    new: opportunities.filter(
-      (opportunity) => opportunity.estado === "nuevo",
-    ).length,
-    inProgress: opportunities.filter(
-      (opportunity) => opportunity.estado === "en_curso",
-    ).length,
-    closed: opportunities.filter(
-      (opportunity) => opportunity.estado === "cerrado",
-    ).length,
-  };
+function firstWorkLog<T extends DatedWorkLog>(rows: T[]) {
+  return rows.reduce<T | undefined>((first, row) =>
+    !first || row.work_date < first.work_date ? row : first, undefined);
+}
 
-  const projectsByStatus = {
-    draft: projects.filter((project) => project.status === "draft").length,
-    planned: projects.filter((project) => project.status === "planned").length,
-    inProgress: projects.filter(
-      (project) => project.status === "in_progress",
-    ).length,
-    paused: projects.filter((project) => project.status === "paused").length,
-    completed: projects.filter(
-      (project) => project.status === "completed",
-    ).length,
-    cancelled: projects.filter(
-      (project) => project.status === "cancelled",
-    ).length,
-  };
+async function getActiveWorks(client: Supabase, tenantId: string, today: string) {
+  const projects = await getActiveProjectMetrics(client, tenantId);
+  const overdue = projects.filter((project): project is ProjectDirectoryEntry & { planned_end_date: string } => isOverdue(project, today))
+    .sort((a, b) => a.planned_end_date.localeCompare(b.planned_end_date) || a.id.localeCompare(b.id));
 
-  const activeEmployees = employees.filter(
-    (employee) => employee.estado === "activo",
-  ).length;
-
-  const activeProjects = projects
-    .filter(
-      (project) =>
-        project.status === "planned" ||
-        project.status === "in_progress" ||
-        project.status === "paused",
-    )
-    .map((project) => ({
-      id: project.id,
-      name: project.name,
-      clientName: project.client_name,
-      status: project.status,
-      budget: project.approved_budget,
-    }));
-
-  const projectDashboards = await Promise.all(
-    projects.map((project) => getProjectDashboard(project.id)),
+  const comparable = projects.filter((project) => hasProjectBudget(project.approved_budget));
+  const budget = comparable.reduce((sum, project) => sum + (project.approved_budget ?? 0), 0);
+  const costs = comparable.reduce((sum, project) => sum + project.totalCost, 0);
+  const margin = budget - costs;
+  const sorted = projects.sort((a, b) =>
+    Number(isOverdue(b, today)) - Number(isOverdue(a, today)) ||
+    Number(b.hasUncalculatedLaborCost) - Number(a.hasUncalculatedLaborCost) ||
+    (a.planned_end_date ?? "9999-12-31").localeCompare(b.planned_end_date ?? "9999-12-31") ||
+    b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id),
   );
 
-  const financial = projectDashboards
-    .filter((dashboard) => dashboard !== null)
-    .reduce(
-      (summary, dashboard) => ({
-        revenue: summary.revenue + dashboard.profitability.revenue,
-        costs: summary.costs + dashboard.profitability.totalCost,
-        profit: summary.profit + dashboard.profitability.grossProfit,
-        hasUncalculatedLaborCost: summary.hasUncalculatedLaborCost || dashboard.profitability.hasUncalculatedLaborCost,
-      }),
-      {
-        revenue: 0,
-        costs: 0,
-        profit: 0,
-        hasUncalculatedLaborCost: false,
-      },
-    );
-
   return {
-    leads,
+    activeCount: projects.length,
+    comparableCount: comparable.length,
+    overdueCount: overdue.length,
+    firstOverdue: overdue.at(0),
+    projects: sorted.slice(0, 5),
+    budget,
+    costs,
+    margin,
+    marginPercent: budget > 0 ? margin / budget : null,
+    provisional: comparable.some((project) => project.hasUncalculatedLaborCost),
+  };
+}
 
-    projects: {
-      total: projects.length,
-      active:
-        projectsByStatus.planned +
-        projectsByStatus.inProgress +
-        projectsByStatus.paused,
-      ...projectsByStatus,
-    },
-    team: {
-      active: activeEmployees,
-    },
+async function getUnvaluedWorkLogs(client: Supabase, tenantId: string) {
+  const rows = await collectById<LabourCostInput>((afterId) => {
+    let query = client.from("employee_worklogs")
+      .select("id, employee_id, work_date, worked_minutes, pricing_model_snapshot, pricing_value_snapshot")
+      .eq("tenant_id", tenantId).gt("worked_minutes", 0).order("id").limit(idPageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query.overrideTypes<LabourCostInput[], { merge: false }>();
+  });
+  const unvalued = rows.filter((row) => calculateWorkLogLabourCost(row) === null);
+  const first = firstWorkLog(unvalued);
+  return {
+    count: unvalued.length,
+    firstDate: first?.work_date,
+    href: first && `/empleados/${first.employee_id}?semana=${getCalendarWeekStart(first.work_date)}#jornadas`,
+  };
+}
 
-    financial: {
-      ...financial,
-      margin:
-        financial.revenue > 0
-          ? (financial.profit / financial.revenue) * 100
-          : 0,
-    },
+async function getPendingPayments(client: Supabase, tenantId: string, today: string) {
+  const rows = await collectById<WorkLogBalance>((afterId) => {
+    let query = client.from("employee_worklog_payment_balances")
+      .select("id, employee_id, work_date, cost_cents, paid_cents")
+      .eq("tenant_id", tenantId).lte("work_date", today).gt("cost_cents", 0)
+      .order("id").limit(idPageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query.overrideTypes<WorkLogBalance[], { merge: false }>();
+  });
+  const pending = rows.filter((row) => row.cost_cents > row.paid_cents);
+  const first = firstWorkLog(pending);
+  return {
+    employees: new Set(pending.map((row) => row.employee_id)).size,
+    cents: pending.reduce((sum, row) => sum + row.cost_cents - row.paid_cents, 0),
+    firstDate: first?.work_date,
+    href: first && `/empleados/${first.employee_id}?pagosDesde=${first.work_date}&pagosHasta=${today}#pagos`,
+  };
+}
 
-    activeProjects,
+async function getPendingDrafts(tenantId: string) {
+  const access = await getInvoiceDraftAccess();
+  if (access?.tenantId !== tenantId) return null;
+  const filters = invoiceDashboardFilters.parse({ revision: "por-completar" });
+  const result = await listInvoiceDrafts(access.tenantId, filters, 1, 1);
+  return result.status === "ready"
+    ? { count: result.pending, href: invoiceDashboardHref(filters) }
+    : null;
+}
+
+function resultOrNull<T>(name: string, result: PromiseSettledResult<T>) {
+  if (result.status === "fulfilled") return result.value;
+  console.error(`Could not load dashboard ${name}`, result.reason);
+  return null;
+}
+
+export async function getDashboardData() {
+  const tenant = await getCurrentTenant();
+  if (!tenant) return { tenant, works: null, workLogs: null, payments: null, drafts: null };
+
+  const client = await createClient();
+  const today = getBusinessCalendarDate();
+  const [works, workLogs, payments, drafts] = await Promise.allSettled([
+    getActiveWorks(client, tenant.id, today),
+    getUnvaluedWorkLogs(client, tenant.id),
+    getPendingPayments(client, tenant.id, today),
+    getPendingDrafts(tenant.id),
+  ]);
+  return {
+    tenant,
+    works: resultOrNull("works", works),
+    workLogs: resultOrNull("work logs", workLogs),
+    payments: resultOrNull("payments", payments),
+    drafts: resultOrNull("drafts", drafts),
   };
 }

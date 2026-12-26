@@ -9,11 +9,11 @@ import {
 import { collectById, idPageSize } from "@/lib/supabase/read-by-id";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentTenantId } from "@/lib/tenant/context";
-import type { Project } from "@/types";
+import type { Project, ProjectStatus } from "@/types";
 
 type DirectoryProject = Pick<Project,
   "id" | "name" | "client_name" | "city" | "address" | "status" |
-  "planned_start_date" | "approved_budget" | "created_at">;
+  "planned_start_date" | "planned_end_date" | "approved_budget" | "created_at">;
 
 export type ProjectDirectoryEntry = DirectoryProject & {
   employeeCount: number;
@@ -32,18 +32,25 @@ function groupByProject<T extends { project_id: string | null }>(rows: T[]) {
   return groups;
 }
 
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+async function readProjects(supabase: Supabase, tenantId: string, statuses?: ProjectStatus[]) {
+  return collectById<DirectoryProject>((afterId) => {
+    let query = supabase.from("projects")
+      .select("id, name, client_name, city, address, status, planned_start_date, planned_end_date, approved_budget, created_at")
+      .eq("tenant_id", tenantId).order("id").limit(idPageSize);
+    if (statuses) query = query.in("status", statuses);
+    if (afterId) query = query.gt("id", afterId);
+    return query.overrideTypes<DirectoryProject[], { merge: false }>();
+  });
+}
+
 export async function getProjectDirectory(status: string, search: string) {
   const tenantId = await getCurrentTenantId();
   if (!tenantId) throw new Error("Could not resolve tenant for project directory");
 
   const supabase = await createClient();
-  const projects = await collectById<DirectoryProject>((afterId) => {
-    let query = supabase.from("projects")
-      .select("id, name, client_name, city, address, status, planned_start_date, approved_budget, created_at")
-      .eq("tenant_id", tenantId).order("id").limit(idPageSize);
-    if (afterId) query = query.gt("id", afterId);
-    return query.overrideTypes<DirectoryProject[], { merge: false }>();
-  });
+  const projects = await readProjects(supabase, tenantId);
   const counts = { total: projects.length, in_progress: 0, planned: 0, completed: 0 };
   for (const project of projects) {
     const { status } = project;
@@ -57,10 +64,25 @@ export async function getProjectDirectory(status: string, search: string) {
       (project.client_name ?? "").toLocaleLowerCase("es-ES").includes(term)),
   ).sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
 
+  const entries = await readProjectMetrics(supabase, tenantId, filtered, true);
+  return { counts, entries };
+}
+
+export async function getActiveProjectMetrics(supabase: Supabase, tenantId: string) {
+  const projects = await readProjects(supabase, tenantId, ["planned", "in_progress", "paused"]);
+  return readProjectMetrics(supabase, tenantId, projects, false);
+}
+
+async function readProjectMetrics(
+  supabase: Supabase,
+  tenantId: string,
+  projects: DirectoryProject[],
+  includeAssignments: boolean,
+) {
   const entries: ProjectDirectoryEntry[] = [];
   const batchSize = 100;
-  for (let offset = 0; offset < filtered.length; offset += batchSize) {
-    const batch = filtered.slice(offset, offset + batchSize);
+  for (let offset = 0; offset < projects.length; offset += batchSize) {
+    const batch = projects.slice(offset, offset + batchSize);
     const ids = batch.map(({ id }) => id);
     const openIds = batch.filter(({ status }) => !isProjectClosed(status)).map(({ id }) => id);
     type Assignment = { id: string; project_id: string; employee_id: string };
@@ -69,7 +91,7 @@ export async function getProjectDirectory(status: string, search: string) {
     type ExpenseRow = ExpenseCostInput & { project_id: string | null };
 
     const [assignments, materials, workLogs, expenses] = await Promise.all([
-      openIds.length ? collectById<Assignment>((afterId) => {
+      includeAssignments && openIds.length ? collectById<Assignment>((afterId) => {
         let query = supabase.from("employee_assignments").select("id, project_id, employee_id")
           .eq("tenant_id", tenantId).in("project_id", openIds).in("status", ["active", "paused"])
           .order("id").limit(idPageSize);
@@ -117,5 +139,5 @@ export async function getProjectDirectory(status: string, search: string) {
     }
   }
 
-  return { counts, entries };
+  return entries;
 }

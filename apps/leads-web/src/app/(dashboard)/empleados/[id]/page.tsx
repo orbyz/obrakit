@@ -101,7 +101,7 @@ export default async function EmployeeDetailPage({
           )}
         </Card>
 
-        <Card>
+        <Card id="jornadas" className="scroll-mt-24">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
             <h2 className="text-xl font-semibold">Jornadas de trabajo</h2>
             <EmployeeWorkWeekSheet assignments={assignments} initialWeekStart={weekStart} />
